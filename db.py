@@ -26,7 +26,9 @@ CREATE TABLE IF NOT EXISTS configuracoes (
     teto_dias       INTEGER NOT NULL DEFAULT 45,        -- máximo de dias sem revisar um assunto
     adiantar        INTEGER NOT NULL DEFAULT 1,         -- (sem uso) antigo "adiantar revisões"
     distribuicao    TEXT    NOT NULL DEFAULT 'todas',   -- todas (todo dia) | dias (cada seção tem seus dias) | ciclo
-    secoes_por_dia  INTEGER NOT NULL DEFAULT 2          -- ciclo de estudos: quantas seções por dia
+    secoes_por_dia  INTEGER NOT NULL DEFAULT 2,         -- ciclo de estudos: quantas matérias por dia
+    grande_tipo     TEXT    NOT NULL DEFAULT 'adiantar',-- o que entra na revisão grande (logica.TIPOS_GRANDE)
+    grande_qtd      INTEGER NOT NULL DEFAULT 0          -- quantos assuntos na revisão grande (0 = sem limite)
 );
 
 -- Ciclo de estudos: fila de seções que se repete (uma seção pode aparecer mais de uma vez).
@@ -180,6 +182,12 @@ def iniciar_db(caminho: str):
     for tabela in ("secoes", "materias", "assuntos"):
         if "ordem" not in [r["name"] for r in con.execute(f"PRAGMA table_info({tabela})")]:
             con.execute(f"ALTER TABLE {tabela} ADD COLUMN ordem INTEGER")
+    # Migração: o que entra na revisão grande (tipo e quantidade)
+    colunas_cfg = [r["name"] for r in con.execute("PRAGMA table_info(configuracoes)")]
+    if "grande_tipo" not in colunas_cfg:
+        con.execute("ALTER TABLE configuracoes ADD COLUMN grande_tipo TEXT NOT NULL DEFAULT 'adiantar'")
+    if "grande_qtd" not in colunas_cfg:
+        con.execute("ALTER TABLE configuracoes ADD COLUMN grande_qtd INTEGER NOT NULL DEFAULT 0")
     # As perguntas de estudo saíram do cadastro (agora são feitas ao criar cada seção)
     con.execute("UPDATE usuarios SET onboarding_ok = 1 WHERE onboarding_ok = 0")
     # Migração: configurações de estudo por seção e foto de perfil

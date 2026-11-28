@@ -14,7 +14,7 @@ Convenções:
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from math import ceil, floor
 
@@ -587,18 +587,64 @@ def selecionar_revisao_diaria(
     return escolhidos
 
 
+# O que entra na revisão grande (dia fixo): a pessoa escolhe, em cada seção.
+TIPOS_GRANDE = ("adiantar", "zerar", "fracos", "esquecidos", "simulado", "combinacao")
+GRANDE_PADRAO_QTD = 10        # quantos assuntos, quando o tipo pede uma quantidade e a pessoa não disse
+QUESTOES_SIMULADO = 2         # questões de cada assunto no simulado misto
+
+
+def _juntar(*listas, n: int | None) -> list[EstadoAssunto]:
+    """Junta listas sem repetir assunto, na ordem, até n (None = todas)."""
+    res, vistos = [], set()
+    for lista in listas:
+        for e in lista:
+            if e.assunto_id not in vistos and (n is None or len(res) < n):
+                res.append(e)
+                vistos.add(e.assunto_id)
+    return res
+
+
 def selecionar_revisao_grande(
     estados: list[EstadoAssunto],
     hoje: date,
     proximo_fixo: date | None,
+    tipo: str = "adiantar",
+    n: int | None = None,
 ) -> list[EstadoAssunto]:
     """
-    Revisão grande (dia fixo): tudo que já venceu e não foi feito + tudo que
-    vence antes do próximo dia fixo, ordenado por prioridade. Sem limite.
+    Revisão grande (dia fixo). `tipo`:
+      adiantar   -> o que venceu + o que vence antes do próximo dia fixo (deixa a semana leve);
+      zerar      -> só o que já venceu (não adianta nada);
+      fracos     -> os de menor domínio, mesmo sem ter vencido;
+      esquecidos -> os que estão há mais tempo sem prática;
+      simulado   -> o que venceu + os esquecidos, poucas questões de cada (misturar tudo, como na prova);
+      combinacao -> o que venceu, depois metade das vagas para os mais fracos e o resto para os esquecidos.
+    `n`: quantos assuntos no máximo (None ou 0 = sem limite; nos tipos que
+    precisam de uma quantidade, sem limite vira GRANDE_PADRAO_QTD).
     """
+    n = n or None
+    vencidos = ordenar_por_prioridade([e for e in estados if e.proxima_revisao <= hoje])
+    fracos = sorted(estados, key=lambda e: (e.dominio_efetivo, -e.prioridade, e.assunto_id))
+    esquecidos = sorted(estados, key=lambda e: (e.ultima_data, e.dominio_efetivo, e.assunto_id))
+    if tipo == "zerar":
+        return _juntar(vencidos, n=n)
+    if tipo in ("fracos", "esquecidos", "simulado", "combinacao"):
+        n = n or GRANDE_PADRAO_QTD
+    if tipo == "fracos":
+        return _juntar(fracos, n=n)
+    if tipo == "esquecidos":
+        return _juntar(esquecidos, n=n)
+    if tipo == "simulado":
+        escolhidos = _juntar(vencidos, esquecidos, n=n)
+        return [replace(e, questoes=QUESTOES_SIMULADO) for e in escolhidos]
+    if tipo == "combinacao":
+        base = _juntar(vencidos, n=n)
+        vagas = n - len(base)
+        mais_fracos = _juntar(base, fracos, n=len(base) + ceil(vagas / 2))
+        return _juntar(mais_fracos, esquecidos, n=n)
+    # adiantar (padrão, como sempre foi)
     limite = proximo_fixo or (hoje + timedelta(days=1))
-    itens = [e for e in estados if e.proxima_revisao < limite]
-    return ordenar_por_prioridade(itens)
+    return _juntar(ordenar_por_prioridade([e for e in estados if e.proxima_revisao < limite]), n=n)
 
 
 def dominio_do_grupo(dominios: list[float]) -> float | None:

@@ -137,3 +137,25 @@
   </div>
 </div>
 {% endmacro %}
+
+{# O que entra na revisão grande (dia fixo) e quantos assuntos #}
+{% macro grande(cfg) %}
+<div class="opcoes" data-grupo="grande">
+  {% for valor, titulo, desc in [
+      ('adiantar', 'Zerar e adiantar', 'O que venceu e o que venceria até o próximo dia fixo. Deixa a semana seguinte leve.'),
+      ('zerar', 'Só zerar o atraso', 'Só o que já venceu e não coube nos outros dias. Não adianta nada.'),
+      ('fracos', 'Os mais fracos', 'Os assuntos de menor domínio, mesmo sem ter vencido.'),
+      ('esquecidos', 'Os esquecidos', 'Os que estão há mais tempo sem prática, mesmo os dominados.'),
+      ('simulado', 'Simulado misto', 'O que venceu e os esquecidos, só ' ~ QUESTOES_SIMULADO ~ ' questões de cada, tudo misturado como na prova.'),
+      ('combinacao', 'Combinação', 'O que venceu; nas vagas que sobrarem, metade para os mais fracos e o resto para os esquecidos.')] %}
+  <label class="opcao">
+    <input type="radio" name="grande_tipo" value="{{ valor }}" {{ 'checked' if cfg.get('grande_tipo', 'adiantar') == valor }}>
+    <span><b>{{ titulo }}</b><small>{{ desc }}</small></span>
+  </label>
+  {% endfor %}
+</div>
+<label class="campo-num">
+  <input type="number" name="grande_qtd" min="0" max="200" value="{{ cfg.get('grande_qtd', 0) }}">
+  <span>assuntos no máximo (0 = sem limite; nos fracos, esquecidos, simulado e combinação, 0 vira 10)</span>
+</label>
+{% endmacro %}

@@ -208,7 +208,8 @@ def carregar_config(db, uid: int) -> dict:
 
 # Configurações de estudo que cada seção pode ter próprias (o resto é da conta).
 CAMPOS_ESTUDO = ("ritmo", "aprendizado", "teto_dias", "modo", "dias_fixos", "revisao_minima",
-                 "questoes_modo", "questoes_fixas", "distribuicao", "secoes_por_dia", "flashcards_todo_dia")
+                 "questoes_modo", "questoes_fixas", "distribuicao", "secoes_por_dia", "flashcards_todo_dia",
+                 "grande_tipo", "grande_qtd")
 
 
 def ler_config_propria(texto: str | None) -> dict | None:
@@ -427,7 +428,8 @@ def _selecionar(est: dict, assuntos: dict, dia: date, c: dict, vez: list) -> tup
         est = {aid: e for aid, e in est.items() if assuntos[aid]["materia_id"] in da_vez}
     tipo = L.tipo_de_revisao(c["modo"], c["dias_fixos"], dia)
     if tipo == "grande":
-        sel = L.selecionar_revisao_grande(list(est.values()), dia, L.proximo_dia_fixo(dia, c["dias_fixos"]))
+        sel = L.selecionar_revisao_grande(list(est.values()), dia, L.proximo_dia_fixo(dia, c["dias_fixos"]),
+                                          c.get("grande_tipo", "adiantar"), c.get("grande_qtd") or None)
     elif tipo == "diaria":
         secao_de = {aid: assuntos[aid]["materia_id"] for aid in est}
         sel = L.selecionar_revisao_diaria(list(est.values()), dia, c["revisao_minima"], secao_de)
@@ -782,6 +784,8 @@ def exportar(db, uid: int) -> dict:
             "teto_dias": cfg["teto_dias"],
             "distribuicao": cfg["distribuicao"],
             "secoes_por_dia": cfg["secoes_por_dia"],
+            "grande_tipo": cfg.get("grande_tipo", "adiantar"),
+            "grande_qtd": cfg.get("grande_qtd", 0),
         },
         "secoes": [{"nome": x["nome"], **({"data_meta": x["data_meta"]} if normalizar_meta(x["data_meta"]) else {}),
                     **({"config": cfg_secao} if (cfg_secao := ler_config_propria(x["config"])) else {}),
@@ -960,7 +964,14 @@ def validar_config(form: dict) -> dict:
     # Flashcards todo dia (padrão) ou só nos dias de estudo da seção
     todo_dia = form.get("flashcards_todo_dia")
     todo_dia = not (todo_dia is False or str(todo_dia).lower() in ("0", "false", "nao"))
-    return {"flashcards_todo_dia": todo_dia,
+    # O que entra na revisão grande e quantos assuntos (0 = sem limite)
+    grande_tipo = form.get("grande_tipo") or "adiantar"
+    if grande_tipo not in L.TIPOS_GRANDE:
+        raise ValueError("Escolha o que entra na revisão grande.")
+    grande_qtd = int(form.get("grande_qtd") or 0)
+    if not 0 <= grande_qtd <= 200:
+        raise ValueError("A revisão grande deve ter de 0 (sem limite) a 200 assuntos.")
+    return {"flashcards_todo_dia": todo_dia, "grande_tipo": grande_tipo, "grande_qtd": grande_qtd,
             "modo": modo, "dias_fixos": dias, "revisao_minima": minima,
             "questoes_modo": qmodo, "questoes_fixas": qfixas, "ritmo": ritmo,
             "aprendizado": aprendizado, "teto_dias": teto, "distribuicao": distribuicao,
@@ -973,10 +984,10 @@ def salvar_config(db, uid: int, dados: dict, commit: bool = True):
     db.execute(
         """UPDATE configuracoes SET modo = ?, dias_fixos = ?, revisao_minima = ?,
            questoes_modo = ?, questoes_fixas = ?, ritmo = ?, aprendizado = ?, teto_dias = ?,
-           distribuicao = ?, secoes_por_dia = ? WHERE usuario_id = ?""",
+           distribuicao = ?, secoes_por_dia = ?, grande_tipo = ?, grande_qtd = ? WHERE usuario_id = ?""",
         (c["modo"], ",".join(map(str, c["dias_fixos"])), c["revisao_minima"],
          c["questoes_modo"], c["questoes_fixas"], c["ritmo"], c["aprendizado"], c["teto_dias"],
-         c["distribuicao"], c["secoes_por_dia"], uid))
+         c["distribuicao"], c["secoes_por_dia"], c["grande_tipo"], c["grande_qtd"], uid))
     if commit:
         db.commit()
 

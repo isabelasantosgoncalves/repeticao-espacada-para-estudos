@@ -611,5 +611,43 @@ class TestPrazoDoConteudo(unittest.TestCase):
         self.assertEqual(L.plano_semanal(HOJE, 0, [["m1"]]), [])
 
 
+class TestRevisaoGrande(unittest.TestCase):
+    """O que entra na revisão grande (dia fixo), conforme a escolha da seção."""
+
+    def estados(self):
+        def e(aid, dom, proxima, ultima):
+            return L.EstadoAssunto(assunto_id=aid, n_sessoes=3, ultima_data=ultima, ultimo_pct=dom, dominio=dom,
+                                   intervalo=7, sequencia_boa=0, proxima_revisao=proxima, atraso=0,
+                                   dominio_efetivo=dom, prioridade=1 - dom, questoes=10)
+        return [
+            e(1, 0.60, HOJE - timedelta(days=1), HOJE - timedelta(days=8)),   # venceu
+            e(2, 0.90, HOJE + timedelta(days=3), HOJE - timedelta(days=12)),  # vence na semana
+            e(3, 0.40, HOJE + timedelta(days=20), HOJE - timedelta(days=2)),  # o mais fraco, longe de vencer
+            e(4, 0.95, HOJE + timedelta(days=40), HOJE - timedelta(days=50)), # o mais esquecido
+        ]
+
+    def ids(self, sel):
+        return [e.assunto_id for e in sel]
+
+    def test_tipos(self):
+        prox = HOJE + timedelta(days=7)
+        est = self.estados()
+        self.assertEqual(self.ids(L.selecionar_revisao_grande(est, HOJE, prox)), [1, 2])               # adiantar
+        self.assertEqual(self.ids(L.selecionar_revisao_grande(est, HOJE, prox, "zerar")), [1])
+        self.assertEqual(self.ids(L.selecionar_revisao_grande(est, HOJE, prox, "fracos", 2)), [3, 1])
+        self.assertEqual(self.ids(L.selecionar_revisao_grande(est, HOJE, prox, "esquecidos", 2)), [4, 2])
+        comb = L.selecionar_revisao_grande(est, HOJE, prox, "combinacao", 3)
+        self.assertEqual(self.ids(comb), [1, 3, 4])   # venceu; 1 vaga dos fracos; 1 dos esquecidos
+        sim = L.selecionar_revisao_grande(est, HOJE, prox, "simulado", 3)
+        self.assertEqual(self.ids(sim), [1, 4, 2])
+        self.assertTrue(all(e.questoes == L.QUESTOES_SIMULADO for e in sim))
+
+    def test_quantidade(self):
+        prox = HOJE + timedelta(days=7)
+        est = self.estados()
+        self.assertEqual(len(L.selecionar_revisao_grande(est, HOJE, prox, "adiantar", 1)), 1)
+        self.assertEqual(len(L.selecionar_revisao_grande(est, HOJE, prox, "fracos")), 4)   # sem número: até 10
+
+
 if __name__ == "__main__":
     unittest.main()

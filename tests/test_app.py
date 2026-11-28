@@ -773,6 +773,36 @@ class TestApp(unittest.TestCase):
         self.post("/conta/perfil", {"nome": "Isa Teste", "remover_foto": "1"}, "/configuracoes")
         self.assertEqual(self.c.get("/conta/foto").status_code, 404)
 
+    def test_revisao_grande_configuravel(self):
+        from datetime import timedelta
+        hoje = S.hoje()
+        self.criar_usuario("grande@g.com")
+        self.post("/secoes/nova", {"nome": "SAT"}, "/materias")
+        self.post("/materias/nova", {"nome": "Math", "secao_id": "1"}, "/materias")
+        for i, (nome, ac) in enumerate((("Fraco", "3"), ("Forte", "10")), 1):
+            self.post("/assuntos/novo", {"nome": nome, "materia_id": "1"}, "/materias")
+            self.post("/sessoes/nova", {"assunto_id": str(i), "data": hoje.isoformat(), "acertos": ac, "total": "10"},
+                      "/sessoes/nova")
+        base = {"nome": "SAT", "tem_tipo": "1", "usa_questoes": "1", "usa_flashcards": "1", "frequencia": "todo",
+                "meta_tipo": "sem", "ritmo": "leve", "aprendizado": "padrao", "teto_dias": "45",
+                "distribuicao": "todas", "secoes_por_dia": "2", "modo": "fixa", "dias_fixos": str(hoje.weekday()),
+                "revisao_minima": "2", "questoes_modo": "auto", "questoes_fixas": "10"}
+        # hoje é o dia fixo; "os mais fracos", 1 assunto: entra o Fraco, mesmo sem ter vencido
+        self.post("/secoes/1/configurar", dict(base, grande_tipo="fracos", grande_qtd="1"), "/secoes/1/configurar")
+        amanha_dia = hoje + timedelta(days=7)
+        import db as banco
+        with self.app.app_context():
+            sel = S.selecao_do_dia(banco.get_db(), 1, amanha_dia, S.carregar_config(banco.get_db(), 1),
+                                   {a["id"]: a for a in S.listar_folhas(banco.get_db(), 1)})
+        self.assertEqual([e.assunto_id for e in sel["selecao"]], [1])
+        self.assertIn('value="fracos" checked', self.c.get("/secoes/1/configurar").get_data(as_text=True))
+        cfg = self.c.get("/configuracoes/exportar").get_json()["secoes"][0]["config"]
+        self.assertEqual((cfg["grande_tipo"], cfg["grande_qtd"]), ("fracos", 1))
+        # tipo inválido é recusado
+        self.post("/secoes/1/configurar", dict(base, grande_tipo="tudo"), "/secoes/1/configurar")
+        cfg = self.c.get("/configuracoes/exportar").get_json()["secoes"][0]["config"]
+        self.assertEqual(cfg["grande_tipo"], "fracos")
+
     def test_pwa(self):
         r = self.c.get("/manifest.webmanifest")
         self.assertEqual(r.status_code, 200)

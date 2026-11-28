@@ -190,7 +190,13 @@ Assuntos com domínio baixo e assuntos atrasados sobem na fila. As revisões sã
 
 - **Limite por matéria**: entra só o que já venceu, até N assuntos **de cada matéria** (padrão 2), começando pelos que mais precisam (maior prioridade). O que passar do limite continua vencido e entra nos dias seguintes. Nada é revisado antes do vencimento: esperar o momento certo faz parte da repetição espaçada.
 - **Fazer mais hoje**: quando há atraso (revisões vencidas que ficaram fora do limite), o painel oferece puxar mais algumas para o dia (+2, +5 ou todas), sempre as de maior prioridade. Só aparece quando há atraso: o que ainda não venceu nunca é adiantado.
-- **Revisão grande**: tudo que já venceu e não foi feito + tudo que vence antes do próximo dia fixo, por prioridade, sem limite de questões.
+- **Revisão grande** (dia fixo): cada seção escolhe **o que entra** e **quantos assuntos** (0 = sem limite):
+  - *Zerar e adiantar*: o que venceu + o que venceria até o próximo dia fixo (deixa a semana leve);
+  - *Só zerar o atraso*: só o que venceu e não coube nos outros dias;
+  - *Os mais fracos*: os de menor domínio, mesmo sem ter vencido;
+  - *Os esquecidos*: os que estão há mais tempo sem prática;
+  - *Simulado misto*: o que venceu e os esquecidos, 2 questões de cada, tudo misturado como na prova;
+  - *Combinação*: o que venceu; nas vagas que sobram, metade para os mais fracos e o resto para os esquecidos.
 - A seleção do dia usa só as práticas **anteriores a hoje**, então a lista não muda enquanto você registra os resultados; o que já foi feito aparece marcado.
 - A **observação** de cada prática é só um registro: não entra em nenhum cálculo.
 

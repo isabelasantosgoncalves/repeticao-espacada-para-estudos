@@ -159,7 +159,10 @@ def registrar_filtros(app):
     sugestoes = {r: {f: L.sugerir_teto(r, f) for f in L.FASES_APRENDIZADO} for r in L.RITMOS}
     app.jinja_env.globals.update(csrf_token=csrf_token, NOMES_DIAS=S.NOMES_DIAS,
                                  SUGESTOES_TETO=sugestoes, TETO_MIN=L.TETO_MIN, TETO_MAX=L.TETO_MAX,
-                                 FATORES_RITMO=L.RITMOS)
+                                 FATORES_RITMO=L.RITMOS, QUESTOES_SIMULADO=L.QUESTOES_SIMULADO,
+                                 NOMES_GRANDE={"adiantar": "zerar e adiantar", "zerar": "só o atraso",
+                                               "fracos": "os mais fracos", "esquecidos": "os esquecidos",
+                                               "simulado": "simulado misto", "combinacao": "combinação"})
 
 
 def ler_inteiro(valor, nome: str) -> int:
