@@ -746,6 +746,24 @@ class TestApp(unittest.TestCase):
         self.post("/materias/1/editar", {"nome": "Gramática", "frequencia": "todo"}, "/materias")
         self.assertEqual(novos(), "2")
 
+    def test_flashcards_embaralhados(self):
+        from datetime import timedelta
+        import cartoes as C, db as banco
+        self.criar_usuario("emb@e.com")
+        self.post("/materias/nova", {"nome": "Inglês"}, "/materias")
+        self.post("/flashcards/baralhos/novo", {"nome": "Words", "materia_id": "1"}, "/materias")
+        for i in range(12):
+            self.post("/flashcards/baralhos/1/cartoes", {"frente": f"palavra {i}", "verso": f"word {i}"}, "/flashcards")
+        hoje = S.hoje()
+        with self.app.app_context():
+            con = banco.conectar(self.app.config["DATABASE"])
+            ordem = lambda d: [c["id"] for c in C.fila(con, 1, d)["cartoes"]]
+            self.assertNotEqual(ordem(hoje), sorted(ordem(hoje)))          # não sai na ordem de criação
+            self.assertEqual(ordem(hoje), ordem(hoje))                     # mas é a mesma o dia todo
+            self.assertNotEqual(ordem(hoje), ordem(hoje + timedelta(days=1)))
+            self.assertEqual(sorted(ordem(hoje)), list(range(1, 13)))      # nenhum cartão some
+            con.close()
+
     def test_configuracao_por_secao(self):
         from datetime import timedelta
         hoje = S.hoje()

@@ -17,6 +17,7 @@ Todas as consultas filtram por usuario_id.
 from __future__ import annotations
 
 import base64
+import hashlib
 from collections import defaultdict
 from datetime import date
 
@@ -91,6 +92,11 @@ def cartoes_com_agenda(db, uid: int, dia: date, baralho_id: int | None = None,
     return res
 
 
+def _sorteio(c: dict, dia: date) -> str:
+    """Posição "aleatória" do lado do cartão no dia: muda de um dia para o outro, não dentro do dia."""
+    return hashlib.md5(f"{dia.isoformat()}-{c['chave']}".encode()).hexdigest()
+
+
 def _classificar(itens: list[dict], dia: date, novos_ja: int) -> dict[str, list[dict]]:
     """Separa os lados em revisar, novos (com o limite diário) e aprendendo."""
     # fora: suspensos, adiados hoje e, se a seção revisa flashcards só nos dias de estudo,
@@ -101,8 +107,11 @@ def _classificar(itens: list[dict], dia: date, novos_ja: int) -> dict[str, list[
     estudados = {c["id"] for c in hoje_ativos if c["estudado_hoje"]}
     aprendendo = sorted([c for c in hoje_ativos if c["aprendendo"]], key=lambda c: c["ordem_resposta"])
     livres = [c for c in hoje_ativos if not c["estudado_hoje"] and c["id"] not in estudados]
-    revisar = sorted([c for c in livres if c["proxima"] and c["proxima"] <= dia], key=lambda c: (c["proxima"], c["id"]))
-    novos = [c for c in livres if not c["proxima"]][:max(0, L.NOVOS_POR_DIA - novos_ja)]
+    # embaralhados (para não decorar a ordem), mas sempre na mesma ordem durante o dia,
+    # então recarregar a página não troca o cartão; os novos entram na ordem de criação
+    revisar = sorted([c for c in livres if c["proxima"] and c["proxima"] <= dia], key=lambda c: _sorteio(c, dia))
+    novos = sorted([c for c in livres if not c["proxima"]][:max(0, L.NOVOS_POR_DIA - novos_ja)],
+                   key=lambda c: _sorteio(c, dia))
     return {"revisar": revisar, "novos": novos, "aprendendo": aprendendo}
 
 
