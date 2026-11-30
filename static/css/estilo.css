@@ -969,3 +969,5 @@ kbd { font-family: var(--mono); font-size: .7rem; padding: 1px 5px; border-radiu
 
 [data-so-flashcards][hidden] { display: none; }
 .padrao-check { margin-top: 8px; padding: 12px 14px; border-radius: var(--raio); background: var(--acento-claro); }
+
+[data-com-ambos][hidden], [data-rotulo-questoes][hidden], [data-rotulo-flashcards][hidden] { display: none; }

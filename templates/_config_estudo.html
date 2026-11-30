@@ -5,17 +5,17 @@
 {% import "_config_campos.html" as campos %}
 {% macro estudo(cfg) %}
 <h2>Ritmo de estudo</h2>
-<p class="sub">O Leve usa os intervalos da tabela (3, 4, 7, 15 e 30 dias, do assunto mais fraco ao dominado).
-  O Moderado usa 75% deles e o Intenso, metade. Ao trocar, as datas são recalculadas.</p>
+<p class="sub">Vale para as questões e para os flashcards: quanto mais intenso, mais cedo cada assunto ou cartão volta.
+  O Leve usa os intervalos da tabela (3 a 30 dias, do mais fraco ao dominado); o Moderado, 75% deles; o Intenso, metade.</p>
 {{ campos.ritmo(cfg) }}
 
-<h2>Assuntos novos</h2>
-<p class="sub">Nas primeiras práticas o assunto volta mais cedo, para fixar. Resultado médio (50 a 84%) volta na metade do tempo;
-  abaixo de 50%, no dia seguinte.</p>
+<h2>Conteúdo novo</h2>
+<p class="sub">Nas primeiras vezes, cada assunto ou cartão volta mais cedo, para fixar. Foi mais ou menos (ou demorou a lembrar),
+  volta na metade do tempo; errou, no dia seguinte. Nas questões, vale fazendo a quantidade sugerida.</p>
 {{ campos.aprendizado(cfg) }}
 
 <h2>Máximo de dias sem revisão</h2>
-<p class="sub">Mesmo dominado, nenhum assunto fica mais tempo que isso sem revisão.
+<p class="sub">Mesmo dominado, nenhum assunto ou cartão fica mais tempo que isso sem revisão.
   <b>Livre</b> deixa o intervalo dobrar até 1 ano, para quem estuda a longo prazo, sem prova marcada.</p>
 {{ campos.teto(cfg) }}
 

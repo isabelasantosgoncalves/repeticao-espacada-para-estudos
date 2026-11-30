@@ -35,7 +35,8 @@
   </div>
 
   <div class="sec-campo">
-    <span class="ed-rotulo">Quando estudo esta seção</span>
+    <span class="ed-rotulo" data-rotulo-questoes>Quando estudo esta seção</span>
+    <span class="ed-rotulo" data-rotulo-flashcards hidden>Quando revisar os flashcards</span>
     <div class="sec-freq">
       <label class="check"><input type="radio" name="frequencia" value="todo" {{ 'checked' if not g.dias_estudo }}> Todo dia</label>
       <label class="check"><input type="radio" name="frequencia" value="dias" {{ 'checked' if g.dias_estudo }}> Só em alguns dias</label>
@@ -45,16 +46,17 @@
       <label class="dia"><input type="checkbox" name="dias_estudo" value="{{ loop.index0 }}" {{ 'checked' if loop.index0 in g.dias_estudo }}><span>{{ nome[:3] }}</span></label>
       {% endfor %}
     </div>
-    <small>Nos outros dias, as matérias desta seção ficam fora da revisão, sem contar atraso.</small>
+    <small>Nos outros dias, a seção fica fora da revisão e espera, sem contar atraso.</small>
   </div>
 
-  <div class="sec-campo" data-so-flashcards>
+  {# só aparece com questões E flashcards: aí os cartões podem seguir os dias da seção ou não #}
+  <div class="sec-campo" data-com-ambos>
     <span class="ed-rotulo">Revisar os flashcards</span>
     <div class="sec-freq">
       <label class="check"><input type="radio" name="flashcards_todo_dia" value="1" {{ 'checked' if g.cfg.get('flashcards_todo_dia', True) }}> Todo dia</label>
       <label class="check"><input type="radio" name="flashcards_todo_dia" value="0" {{ 'checked' if not g.cfg.get('flashcards_todo_dia', True) }}> Só nos dias de estudo da seção</label>
     </div>
-    <small>Ex.: estudar inglês 2 vezes por semana, mas revisar os cartões todo dia.</small>
+    <small>Ex.: fazer questões 2 vezes por semana, mas revisar os cartões todo dia.</small>
   </div>
 
   <h2>Prova</h2>

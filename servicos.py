@@ -35,20 +35,12 @@ def ler_dias(texto: str | None) -> list[int]:
     return sorted({int(d) for d in (texto or "").split(",") if d.strip().isdigit() and 0 <= int(d) <= 6})
 
 
-def usa_dias_por_secao(cfg: dict) -> bool:
-    """Os dias de cada matéria só valem se a pessoa escolheu "cada matéria tem seus dias"."""
-    return cfg.get("distribuicao") == "dias"
-
-
 def dias_efetivos(dias_materia: list[int], dias_secao: list[int], cfg: dict | None) -> list[int]:
     """
     Dias em que uma matéria é estudada ([] = todo dia): os dias próprios da
-    matéria, se a pessoa usa "cada matéria tem seus dias" e marcou algum;
-    senão, os dias da seção dela.
+    matéria, se ela tiver; senão, os da seção dela ("igual à seção").
     """
-    if cfg is not None and usa_dias_por_secao(cfg) and dias_materia:
-        return dias_materia
-    return dias_secao
+    return dias_materia or dias_secao
 
 
 def dias_por_assunto(db, uid: int, cfg: dict | None = None) -> dict[int, list[int]]:
@@ -956,7 +948,9 @@ def validar_config(form: dict) -> dict:
     if not L.TETO_MIN <= teto <= L.TETO_MAX:
         raise ValueError(f"O máximo de dias sem revisão deve ficar entre {L.TETO_MIN} e {L.TETO_MAX}.")
     distribuicao = form.get("distribuicao") or "todas"
-    if distribuicao not in ("todas", "dias", "ciclo"):
+    if distribuicao == "dias":       # opção antiga: os dias da matéria agora valem sempre
+        distribuicao = "todas"
+    if distribuicao not in ("todas", "ciclo"):
         raise ValueError("Escolha como você distribui as matérias na semana.")
     por_dia = int(form.get("secoes_por_dia") or 2)
     if not 1 <= por_dia <= 10:

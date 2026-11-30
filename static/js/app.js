@@ -206,7 +206,11 @@
     if (!caixa) return;
     function atualizar() {
       form.querySelectorAll('[data-so-questoes]').forEach(function (b) { b.hidden = !caixa.checked; });
+      var soCartoes = !caixa.checked && cartoes && cartoes.checked;
       form.querySelectorAll('[data-so-flashcards]').forEach(function (b) { b.hidden = !(cartoes && cartoes.checked); });
+      form.querySelectorAll('[data-com-ambos]').forEach(function (b) { b.hidden = !(caixa.checked && cartoes && cartoes.checked); });
+      form.querySelectorAll('[data-rotulo-questoes]').forEach(function (b) { b.hidden = soCartoes; });
+      form.querySelectorAll('[data-rotulo-flashcards]').forEach(function (b) { b.hidden = !soCartoes; });
     }
     caixa.addEventListener('change', atualizar);
     if (cartoes) cartoes.addEventListener('change', atualizar);

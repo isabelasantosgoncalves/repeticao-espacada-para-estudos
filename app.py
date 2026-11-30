@@ -917,6 +917,7 @@ def registrar_rotas(app: Flask):
             if completo:
                 dados = dados_de_estudo()
                 if not questoes:   # só flashcards: os campos de questões nem aparecem
+                    dados["flashcards_todo_dia"] = "0"   # a pergunta é uma só: os dias da seção valem para os cartões
                     dados.update({k: padrao[k] for k in S.CAMPOS_ESTUDO if dados.get(k) in (None, "") and k in padrao})
                     dados["dias_fixos"] = dados["dias_fixos"] or padrao["dias_fixos"]
                 S.validar_config(dados)
@@ -983,6 +984,7 @@ def registrar_rotas(app: Flask):
                 cfg_atual = S.configs_por_secao(db, current_user.id)[sid]
                 dados = dados_de_estudo()
                 if not questoes:   # seção só de flashcards: os campos de questões nem aparecem
+                    dados["flashcards_todo_dia"] = "0"   # a pergunta é uma só: os dias da seção valem para os cartões
                     dados.update({k: cfg_atual[k] for k in S.CAMPOS_ESTUDO if not dados.get(k) and k != "dias_fixos"})
                     dados["dias_fixos"] = dados["dias_fixos"] or cfg_atual["dias_fixos"]
                 db.execute("""UPDATE secoes SET nome = ?, usa_questoes = ?, usa_flashcards = ?, dias_estudo = ?,

@@ -2,13 +2,13 @@
 {% macro ritmo(cfg) %}
 <div class="opcoes">
   {% for valor, titulo, desc, forte, fraco in [
-      ('leve', 'Leve', 'Estou aprendendo o conteúdo e faço questões aos poucos.', '30 dias', '3 dias'),
-      ('moderado', 'Moderado', 'Já tenho a base e faço questões com regularidade.', '22 dias', '2 dias'),
-      ('intenso', 'Intenso', 'Estou na fase só de questões, todos os dias.', '15 dias', '1 dia')] %}
+      ('leve', 'Leve', 'Estou aprendendo o conteúdo e pratico aos poucos.', '30 dias', '3 dias'),
+      ('moderado', 'Moderado', 'Já tenho a base e pratico com regularidade.', '22 dias', '2 dias'),
+      ('intenso', 'Intenso', 'Estou na reta de treino: pratico todos os dias.', '15 dias', '1 dia')] %}
   <label class="opcao">
     <input type="radio" name="ritmo" value="{{ valor }}" {{ 'checked' if cfg.ritmo == valor }} required>
     <span><b>{{ titulo }}</b><small>{{ desc }}</small>
-      <small class="opcao-meta">Assunto dominado volta em {{ forte }} · assunto fraco volta em {{ fraco }}</small></span>
+      <small class="opcao-meta">O que você domina volta em {{ forte }} · o que você erra volta em {{ fraco }}</small></span>
   </label>
   {% endfor %}
 </div>
@@ -21,11 +21,11 @@
       ('padrao', 'Equilíbrio (recomendado)', 'Uma semana, depois quinze dias, depois o intervalo normal.', [7, 15, 30, 60]),
       ('cautelosa', 'Esqueço rápido', 'Conteúdo muito novo ou que eu esqueço em poucos dias.', [2, 4, 8, 15, 30]),
       ('degraus', 'Quero confirmar bem', 'Revisar logo cedo, em três degraus, antes de espaçar.', [3, 7, 15, 30]),
-      ('solta', 'Já tenho base', 'Os assuntos não são totalmente novos para mim.', [10, 20, 40])] %}
+      ('solta', 'Já tenho base', 'O conteúdo não é totalmente novo para mim.', [10, 20, 40])] %}
   <label class="opcao">
     <input type="radio" name="aprendizado" value="{{ valor }}" {{ 'checked' if cfg.aprendizado == valor }} required>
     <span><b>{{ titulo }}</b><small>{{ desc }}</small>
-      <small class="opcao-meta">Acertando tudo (com as questões sugeridas): <span data-seq="{{ seq | join(',') }}">{{ seq | join(' → ') }}</span> dias</small></span>
+      <small class="opcao-meta">Acertando tudo: <span data-seq="{{ seq | join(',') }}">{{ seq | join(' → ') }}</span> dias</small></span>
   </label>
   {% endfor %}
 </div>
@@ -52,8 +52,7 @@
 {% macro distribuicao(cfg) %}
 <div class="opcoes">
   {% for valor, titulo, desc in [
-      ('todas', 'Todas as matérias juntas', 'Todas entram na revisão em todo dia de estudo. Ex.: SAT Math e SAT English.'),
-      ('dias', 'Cada matéria tem seus dias', 'Ex.: ENEM, com Biologia seg/qua e Química ter/qui. Os dias de cada matéria ficam em “Editar matéria”.'),
+      ('todas', 'Todas as matérias juntas', 'Todas entram na revisão nos dias de estudo delas. Uma matéria pode ter dias próprios em “Editar matéria”.'),
       ('ciclo', 'Ciclo de estudos', 'Uma fila de matérias que se repete. Cada dia você estuda as próximas da fila; se não estudar num dia, a fila espera. Você monta a fila na tela Seções.')] %}
   <label class="opcao">
     <input type="radio" name="distribuicao" value="{{ valor }}" {{ 'checked' if cfg.distribuicao == valor }} required>

@@ -25,7 +25,7 @@ CREATE TABLE IF NOT EXISTS configuracoes (
     aprendizado     TEXT    NOT NULL DEFAULT 'padrao',  -- cautelosa | degraus | padrao | solta
     teto_dias       INTEGER NOT NULL DEFAULT 45,        -- máximo de dias sem revisar um assunto
     adiantar        INTEGER NOT NULL DEFAULT 1,         -- (sem uso) antigo "adiantar revisões"
-    distribuicao    TEXT    NOT NULL DEFAULT 'todas',   -- todas (todo dia) | dias (cada seção tem seus dias) | ciclo
+    distribuicao    TEXT    NOT NULL DEFAULT 'todas',   -- todas (cada matéria nos seus dias) | ciclo
     secoes_por_dia  INTEGER NOT NULL DEFAULT 2,         -- ciclo de estudos: quantas matérias por dia
     grande_tipo     TEXT    NOT NULL DEFAULT 'adiantar',-- o que entra na revisão grande (logica.TIPOS_GRANDE)
     grande_qtd      INTEGER NOT NULL DEFAULT 0          -- quantos assuntos na revisão grande (0 = sem limite)
@@ -233,6 +233,8 @@ def iniciar_db(caminho: str):
         con.execute("ALTER TABLE configuracoes ADD COLUMN adiantar INTEGER NOT NULL DEFAULT 1")
     if "teto_dias" not in colunas:
         con.execute("ALTER TABLE configuracoes ADD COLUMN teto_dias INTEGER NOT NULL DEFAULT 45")
+    # "Cada matéria tem seus dias" saiu: os dias da matéria valem sempre
+    con.execute("UPDATE configuracoes SET distribuicao = 'todas' WHERE distribuicao = 'dias'")
     con.commit()
     con.close()
 

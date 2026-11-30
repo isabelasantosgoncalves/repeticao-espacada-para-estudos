@@ -193,6 +193,8 @@ class TestApp(unittest.TestCase):
         html = self.c.get("/hoje").get_data(as_text=True)
         self.assertIn("fora hoje: Música", html)
         self.assertNotIn("Intervalos", html.split('<aside class="lateral">')[0])
+        # a opção antiga "cada matéria tem seus dias" virou "todas as matérias juntas"
+        self.assertEqual(self.c.get("/configuracoes/exportar").get_json()["configuracoes"]["distribuicao"], "todas")
         # exportar leva os dias da seção
         self.assertEqual(self.c.get("/configuracoes/exportar").get_json()["materias"][0]["dias_estudo"],
                          [int(outro_dia)])
@@ -697,15 +699,13 @@ class TestApp(unittest.TestCase):
         self.assertNotIn("Vocabulário", self.c.get("/sessoes/nova").get_data(as_text=True))   # não registra prática
         self.assertIn("Phrasal verbs", self.c.get("/flashcards").get_data(as_text=True))
         self.assertIn("1 para estudar hoje", self.c.get("/hoje").get_data(as_text=True))
-        # seção estudada só em outro dia: por padrão os flashcards são revisados todo dia...
+        # seção só de flashcards: a pergunta é uma só ("quando revisar os flashcards");
+        # revisando só em outro dia da semana, hoje os cartões não aparecem
         outro_dia = str((hoje.weekday() + 2) % 7)
         cfg_ingles = {"nome": "Inglês", "tem_tipo": "1", "usa_flashcards": "1", "frequencia": "dias",
                       "dias_estudo": outro_dia, "meta_tipo": "sem", "ritmo": "leve", "aprendizado": "padrao",
-                      "teto_dias": "45"}
+                      "teto_dias": "45", "flashcards_todo_dia": "1"}
         self.post("/secoes/2/configurar", cfg_ingles, "/materias")
-        self.assertIn("give up", self.c.get("/flashcards/estudar").get_data(as_text=True))
-        # ...ou só nos dias de estudo da seção: hoje não aparecem
-        self.post("/secoes/2/configurar", dict(cfg_ingles, flashcards_todo_dia="0"), "/materias")
         self.assertIn("Tudo em dia", self.c.get("/flashcards/estudar").get_data(as_text=True))
         self.post("/secoes/2/configurar", {"nome": "Inglês", "tem_tipo": "1", "usa_flashcards": "1",
                                            "frequencia": "todo", "meta_tipo": "sem",
@@ -719,6 +719,32 @@ class TestApp(unittest.TestCase):
         self.post("/configuracoes/importar", {"arquivo": (io.BytesIO(json.dumps(dados).encode()), "b.json"),
                                               "confirmar": "1"}, "/configuracoes")
         self.assertEqual(self.c.get("/configuracoes/exportar").get_json()["secoes"], dados["secoes"])
+
+    def test_dias_proprios_da_materia(self):
+        hoje = S.hoje()
+        self.criar_usuario("mat@m.com")
+        # seção só de flashcards, todo dia; Gramática só em outro dia, Vocabulário igual à seção
+        self.post("/secoes/nova", {"nome": "Inglês", "tem_tipo": "1", "usa_flashcards": "1"}, "/materias")
+        self.post("/materias/nova", {"nome": "Gramática", "secao_id": "1"}, "/materias")
+        self.post("/materias/nova", {"nome": "Vocabulário", "secao_id": "1"}, "/materias")
+        self.post("/flashcards/baralhos/novo", {"nome": "Tenses", "materia_id": "1"}, "/materias")
+        self.post("/flashcards/baralhos/1/cartoes", {"frente": "past perfect", "verso": "had + particípio"}, "/flashcards")
+        self.post("/flashcards/baralhos/novo", {"nome": "Words", "materia_id": "2"}, "/materias")
+        self.post("/flashcards/baralhos/2/cartoes", {"frente": "give up", "verso": "desistir"}, "/flashcards")
+        novos = lambda: self.c.get("/flashcards/estudar").get_data(as_text=True).split('title="Novos">')[1][:1]
+        self.assertEqual(novos(), "2")
+        outro = str((hoje.weekday() + 1) % 7)
+        self.post("/materias/1/editar", {"nome": "Gramática", "frequencia": "dias", "dias_estudo": outro}, "/materias")
+        html = self.c.get("/materias").get_data(as_text=True)
+        self.assertIn('title="Dias próprios desta matéria"', html)
+        self.assertIn("Igual à seção", html)
+        self.assertEqual(novos(), "1")
+        estudar = self.c.get("/flashcards/estudar").get_data(as_text=True)
+        self.assertIn("give up", estudar)
+        self.assertNotIn("past perfect", estudar)
+        # de volta a "igual à seção"
+        self.post("/materias/1/editar", {"nome": "Gramática", "frequencia": "todo"}, "/materias")
+        self.assertEqual(novos(), "2")
 
     def test_configuracao_por_secao(self):
         from datetime import timedelta

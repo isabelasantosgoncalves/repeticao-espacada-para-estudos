@@ -202,8 +202,10 @@ Assuntos com domínio baixo e assuntos atrasados sobem na fila. As revisões sã
 
 ### 6. Dias de estudo por matéria
 
-Quem escolhe "Cada matéria tem seus dias" define, para cada matéria, se ela é estudada todo dia ou só em alguns dias (ex.: SAT Math todo dia, teoria musical
-seg/qua/sex). Nos outros dias, os assuntos dela não entram na revisão. E se uma revisão cairia
+Em "Editar matéria", cada matéria pode seguir os dias da seção ("Igual à seção", o padrão) ou ter dias próprios,
+que valem por cima dos da seção (ex.: na seção Inglês, Vocabulário todo dia e Gramática só seg/sex). A matéria com dias
+próprios mostra uma etiqueta com eles na tela Seções. Os flashcards da matéria seguem os mesmos dias quando a seção revisa
+cartões só nos dias de estudo (numa seção só de flashcards, sempre). Nos outros dias, os assuntos dela não entram na revisão. E se uma revisão cairia
 num dia sem estudo daquela matéria, ela passa para o próximo dia de estudo **sem contar como atraso**,
 então o esquecimento e a prioridade não punem os dias de folga daquela matéria.
 

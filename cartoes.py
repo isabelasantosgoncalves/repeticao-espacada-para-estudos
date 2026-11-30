@@ -53,7 +53,8 @@ def cartoes_com_agenda(db, uid: int, dia: date, baralho_id: int | None = None,
     grupo = S.secao_por_materia(db, uid)
     metas = S.metas_por_materia(db, uid)
     respostas = _respostas(db, uid)
-    sql = """SELECT c.*, b.nome AS baralho, b.materia_id, m.nome AS materia, s.dias_estudo AS dias_secao
+    sql = """SELECT c.*, b.nome AS baralho, b.materia_id, m.nome AS materia, s.dias_estudo AS dias_secao,
+                    m.dias_estudo AS dias_materia, COALESCE(s.usa_questoes, 1) AS secao_questoes
              FROM cartoes c JOIN baralhos b ON b.id = c.baralho_id JOIN materias m ON m.id = b.materia_id
              LEFT JOIN secoes s ON s.id = m.secao_id
              WHERE c.usuario_id = ? AND COALESCE(s.usa_flashcards, 1) = 1"""
@@ -70,7 +71,10 @@ def cartoes_com_agenda(db, uid: int, dia: date, baralho_id: int | None = None,
         for lado in ((0, 1) if c["invertido"] else (0,)):
             resp = respostas.get((c["id"], lado), [])
             cfg = cfgs.get(grupo.get(c["materia_id"]), cfgs[None])
-            dias_fc = "" if cfg.get("flashcards_todo_dia", True) else c["dias_secao"]
+            # dias da matéria (se tiver) ou da seção; numa seção com questões, a pessoa
+            # pode preferir revisar os cartões todo dia mesmo assim
+            todo_dia = c["secao_questoes"] and cfg.get("flashcards_todo_dia", True)
+            dias_fc = "" if todo_dia else (c["dias_materia"] or c["dias_secao"])
             agenda = L.agenda_cartao([(d, n) for d, n, _ in resp], S.fator(cfg), S.tetos(cfg),
                                      cfg.get("teto_dias"), metas.get(c["materia_id"]))
             item = dict(c, lado=lado, chave=f"{c['id']}-{lado}", dias_secao=dias_fc)
