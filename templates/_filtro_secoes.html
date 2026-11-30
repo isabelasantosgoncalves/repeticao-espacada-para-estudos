@@ -1,0 +1,12 @@
+{# Filtro por seção (Hoje, Mapa, Flashcards): cada seção liga e desliga; dá para marcar várias.
+   Nenhuma marcada = todas. A escolha fica guardada na conta e vale nas três telas. #}
+{% macro filtro(abas, marcadas, endpoint) %}
+{% if abas | length > 1 %}
+<nav class="filtro-secoes" aria-label="Filtrar por seção">
+  {% for a in abas %}{% set ligada = marcadas and a.id in marcadas %}
+  <a href="{{ url_for(endpoint, alternar=a.id) }}" class="{{ 'ativo' if ligada }}" aria-pressed="{{ 'true' if ligada else 'false' }}"
+     title="{{ ('Tirar ' if ligada else 'Mostrar ') ~ a.nome }}">{% if ligada %}✓ {% endif %}{{ a.nome }}</a>
+  {% endfor %}
+</nav>
+{% endif %}
+{% endmacro %}

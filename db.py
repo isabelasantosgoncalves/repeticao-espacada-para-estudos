@@ -193,8 +193,11 @@ def iniciar_db(caminho: str):
     # Migração: configurações de estudo por seção e foto de perfil
     if "config" not in [r["name"] for r in con.execute("PRAGMA table_info(secoes)")]:
         con.execute("ALTER TABLE secoes ADD COLUMN config TEXT")
-    if "foto_id" not in [r["name"] for r in con.execute("PRAGMA table_info(usuarios)")]:
+    colunas_u = [r["name"] for r in con.execute("PRAGMA table_info(usuarios)")]
+    if "foto_id" not in colunas_u:
         con.execute("ALTER TABLE usuarios ADD COLUMN foto_id INTEGER")
+    if "filtro_secoes" not in colunas_u:   # seções marcadas no filtro (Hoje, Mapa, Flashcards); vazio = todas
+        con.execute("ALTER TABLE usuarios ADD COLUMN filtro_secoes TEXT NOT NULL DEFAULT ''")
     # Migração: dias de estudo e tipo (questões / flashcards) da seção
     colunas_s = [r["name"] for r in con.execute("PRAGMA table_info(secoes)")]
     for coluna, tipo in (("dias_estudo", "TEXT NOT NULL DEFAULT ''"), ("usa_questoes", "INTEGER NOT NULL DEFAULT 1"),

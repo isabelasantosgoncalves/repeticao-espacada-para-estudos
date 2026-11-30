@@ -974,3 +974,12 @@ kbd { font-family: var(--mono); font-size: .7rem; padding: 1px 5px; border-radiu
 .padrao-check { margin-top: 8px; padding: 12px 14px; border-radius: var(--raio); background: var(--acento-claro); }
 
 [data-com-ambos][hidden], [data-rotulo-questoes][hidden], [data-rotulo-flashcards][hidden] { display: none; }
+
+/* Hoje: filtro por seção, logo abaixo do "Olá" */
+.filtro-secoes { display: flex; flex-wrap: wrap; gap: 8px; margin: -10px 0 22px; }
+.filtro-secoes a { padding: 6px 14px; border-radius: 999px; border: 1px solid var(--linha-forte); background: var(--superficie);
+  color: var(--texto-2); font-size: .88rem; font-weight: 500; text-decoration: none; }
+.filtro-secoes a:hover { border-color: var(--acento); color: var(--acento); }
+.filtro-secoes a.ativo { background: var(--acento); border-color: var(--acento); color: #fff; }
+.painel-so-fc { align-items: start; }
+.painel-so-fc .vazio { margin: 0; }

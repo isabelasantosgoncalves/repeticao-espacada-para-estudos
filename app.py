@@ -392,8 +392,32 @@ def registrar_rotas(app: Flask):
     @app.route("/hoje")
     @login_required
     def hoje():
-        dados = S.montar_hoje(banco.get_db(), current_user.id, S.hoje())
-        return render_template("hoje.html", **dados)
+        if (volta := trocou_filtro("hoje")):
+            return volta
+        db = banco.get_db()
+        abas = S.secoes_do_hoje(db, current_user.id)
+        secao = secao_filtrada(abas)
+        dados = S.montar_hoje(db, current_user.id, S.hoje(), secao)
+        return render_template("hoje.html", marcadas=S.marcadas_no_filtro(db, current_user.id, abas), abas=abas, secao_atual=secao, **dados)
+
+    def secao_filtrada(abas=None):
+        """
+        Seções marcadas no filtro (None = todas). Ficam guardadas na conta:
+        valem no Hoje, no Mapa e nos Flashcards, e continuam marcadas ao
+        fechar o app e abrir de novo.
+        """
+        db = banco.get_db()
+        abas = abas if abas is not None else S.secoes_do_hoje(db, current_user.id)
+        return S.ler_filtro(db, current_user.id, abas)
+
+    def trocou_filtro(endpoint):
+        """?alternar=<seção>: marca/desmarca a seção e volta para a mesma tela (sem o parâmetro)."""
+        sid = request.args.get("alternar", type=int)
+        if sid is None:
+            return None
+        db = banco.get_db()
+        S.alternar_filtro(db, current_user.id, sid, S.secoes_do_hoje(db, current_user.id))
+        return redirect(url_for(endpoint))
 
     @app.route("/hoje/mais", methods=["POST"])
     @login_required
@@ -401,7 +425,7 @@ def registrar_rotas(app: Flask):
         """Atrasou: puxa para hoje mais revisões vencidas que ficaram fora do limite."""
         texto = request.form.get("quantos", "")
         quantos = None if texto == "todas" else (int(texto) if texto.isdigit() else 0)
-        n = S.puxar_revisoes(banco.get_db(), current_user.id, S.hoje(), quantos)
+        n = S.puxar_revisoes(banco.get_db(), current_user.id, S.hoje(), quantos, secao_filtrada())
         if n:
             flash(f"{n} revis{'ões' if n > 1 else 'ão'} a mais na lista de hoje.", "ok")
         return redirect(url_for("hoje") + "#revisao")
@@ -530,8 +554,13 @@ def registrar_rotas(app: Flask):
     @app.route("/mapa")
     @login_required
     def mapa():
-        dados = S.montar_mapa(banco.get_db(), current_user.id, S.hoje())
-        return render_template("mapa.html", **dados)
+        if (volta := trocou_filtro("mapa")):
+            return volta
+        db = banco.get_db()
+        abas = S.secoes_do_hoje(db, current_user.id)
+        secao = secao_filtrada(abas)
+        dados = S.montar_mapa(db, current_user.id, S.hoje(), secao)
+        return render_template("mapa.html", marcadas=S.marcadas_no_filtro(db, current_user.id, abas), abas=abas, secao_atual=secao, **dados)
 
     @app.route("/assuntos/<int:aid>")
     @login_required
@@ -575,9 +604,15 @@ def registrar_rotas(app: Flask):
     @app.route("/flashcards")
     @login_required
     def flashcards():
+        if (volta := trocou_filtro("flashcards")):
+            return volta
         db = banco.get_db()
-        return render_template("flashcards.html", materias=C.listar_baralhos(db, current_user.id, S.hoje()),
-                               resumo=C.resumo_hoje(db, current_user.id, S.hoje()))
+        abas = S.secoes_do_hoje(db, current_user.id)
+        secao = secao_filtrada(abas)
+        filtro = S.materias_da_secao(db, current_user.id, secao)
+        materias = [m for m in C.listar_baralhos(db, current_user.id, S.hoje()) if filtro is None or m["id"] in filtro]
+        return render_template("flashcards.html", marcadas=S.marcadas_no_filtro(db, current_user.id, abas), materias=materias, abas=abas, secao_atual=secao,
+                               resumo=C.resumo_hoje(db, current_user.id, S.hoje(), filtro))
 
     @app.route("/flashcards/baralhos/novo", methods=["POST"])
     @login_required
@@ -773,8 +808,13 @@ def registrar_rotas(app: Flask):
     def estudar():
         db = banco.get_db()
         bid, mid = escopo_estudo()
-        f = C.fila(db, current_user.id, S.hoje(), baralho_id=bid, materia_id=mid)
+        # "estudar todos" respeita o filtro por seção escolhido
+        secao = None if bid or mid else secao_filtrada()
+        f = C.fila(db, current_user.id, S.hoje(), baralho_id=bid, materia_id=mid,
+                   materias=S.materias_da_secao(db, current_user.id, secao))
         titulo = "Todos os baralhos"
+        if secao is not None:
+            titulo = " + ".join(a["nome"] for a in S.secoes_do_hoje(db, current_user.id) if a["id"] in secao)
         if bid:
             titulo = do_usuario("baralhos", bid)["nome"]
         elif mid:

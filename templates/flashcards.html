@@ -14,6 +14,7 @@
   <a class="btn" href="{{ url_for('estudar') }}">Estudar {{ resumo.total }} cart{{ 'ões' if resumo.total > 1 else 'ão' }}</a>
   {% endif %}
 </div>
+{% from "_filtro_secoes.html" import filtro %}{{ filtro(abas, marcadas, 'flashcards') }}
 
 {% if not materias %}
 <div class="painel vazio">

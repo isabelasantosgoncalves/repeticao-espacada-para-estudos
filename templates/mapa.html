@@ -12,6 +12,7 @@
     <span><i class="ponto verde"></i> ≥ 85%</span>
   </div>
 </div>
+{% from "_filtro_secoes.html" import filtro %}{{ filtro(abas, marcadas, 'mapa') }}
 
 {% if not total %}
 <div class="painel vazio">

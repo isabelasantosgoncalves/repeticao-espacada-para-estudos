@@ -483,13 +483,53 @@ def selecao_do_dia(db, uid: int, dia: date, cfg: dict, assuntos: dict) -> dict:
             "puxados": {e.assunto_id for e in extras}, "restantes": restantes}
 
 
-def puxar_revisoes(db, uid: int, dia: date, quantos: int | None) -> int:
+def secoes_do_hoje(db, uid: int) -> list[dict]:
+    """Abas do filtro da tela Hoje: as seções com matérias (e "Sem seção", se houver matéria solta)."""
+    com_materia = {r[0] for r in db.execute("SELECT DISTINCT secao_id FROM materias WHERE usuario_id = ?", (uid,))}
+    abas = [{"id": s["id"], "nome": s["nome"]} for s in listar_secoes(db, uid) if s["id"] in com_materia]
+    if None in com_materia:
+        abas.append({"id": 0, "nome": "Sem seção"})
+    return abas
+
+
+def _da_secao(assuntos: dict, secoes: set | None) -> dict:
+    """Só os assuntos das seções marcadas (`secoes` None = todas; 0 = matérias sem seção)."""
+    if secoes is None:
+        return assuntos
+    alvo = {s or None for s in secoes}
+    return {aid: a for aid, a in assuntos.items() if a["secao_id"] in alvo}
+
+
+def marcadas_no_filtro(db, uid: int, abas: list[dict]) -> set:
+    """Seções marcadas no filtro (as que ainda existem), como a pessoa deixou."""
+    r = db.execute("SELECT filtro_secoes FROM usuarios WHERE id = ?", (uid,)).fetchone()
+    return {int(x) for x in (r[0] if r else "").split(",") if x.strip().isdigit()} & {a["id"] for a in abas}
+
+
+def ler_filtro(db, uid: int, abas: list[dict]) -> set | None:
+    """Seções que a tela mostra (None = todas: nenhuma marcada, todas marcadas ou uma seção só)."""
+    marcadas = marcadas_no_filtro(db, uid, abas)
+    return marcadas if marcadas and len(marcadas) < len(abas) else None
+
+
+def alternar_filtro(db, uid: int, sid: int, abas: list[dict]) -> None:
+    """Marca ou desmarca uma seção no filtro (guardado na conta)."""
+    marcadas = marcadas_no_filtro(db, uid, abas)
+    if sid in {a["id"] for a in abas}:
+        marcadas ^= {sid}
+    db.execute("UPDATE usuarios SET filtro_secoes = ? WHERE id = ?",
+               (",".join(map(str, sorted(marcadas))), uid))
+    db.commit()
+
+
+def puxar_revisoes(db, uid: int, dia: date, quantos: int | None, secao: set | None = None) -> int:
     """
     Coloca na lista do dia as próximas revisões vencidas que ficaram de fora
     (as de maior prioridade primeiro). `quantos` None = todas. Devolve quantas entraram.
+    Com `secao`, só as daquela seção (o filtro da tela Hoje).
     """
     cfg = carregar_config(db, uid)
-    assuntos = {a["id"]: a for a in listar_folhas(db, uid)}
+    assuntos = _da_secao({a["id"]: a for a in listar_folhas(db, uid)}, secao)
     feitos = {r[0] for r in db.execute(
         "SELECT DISTINCT assunto_id FROM sessoes WHERE usuario_id = ? AND data = ?", (uid, dia.isoformat()))}
     restantes = [e for e in selecao_do_dia(db, uid, dia, cfg, assuntos)["restantes"] if e.assunto_id not in feitos]
@@ -501,7 +541,7 @@ def puxar_revisoes(db, uid: int, dia: date, quantos: int | None) -> int:
     return len(escolhidos)
 
 
-def montar_hoje(db, uid: int, dia: date) -> dict:
+def montar_hoje(db, uid: int, dia: date, secao: set | None = None) -> dict:
     """
     Monta o painel da tela Hoje (e a prévia de amanhã).
 
@@ -510,7 +550,8 @@ def montar_hoje(db, uid: int, dia: date) -> dict:
     assuntos já feitos hoje aparecem marcados como concluídos.
     """
     cfg = carregar_config(db, uid)
-    assuntos = {a["id"]: a for a in listar_folhas(db, uid)}   # grupos não entram na revisão
+    # grupos não entram na revisão; com `secao` (filtro da tela), tudo fica só daquela seção
+    assuntos = _da_secao({a["id"]: a for a in listar_folhas(db, uid)}, secao)
     sel = selecao_do_dia(db, uid, dia, cfg, assuntos)
     tipo, proximo_fixo, selecao = sel["tipo"], sel["proximo_fixo"], sel["selecao"]
     pausadas, vez = sel["pausadas"], sel["vez"]
@@ -548,13 +589,15 @@ def montar_hoje(db, uid: int, dia: date) -> dict:
 
     # Próximos dias: a mesma revisão planejada da página "Próximas revisões".
     plano = planejar_revisoes(db, uid, dia, 8, cfg)
-    proximos = [{"data": p["data"], "n": len(p["itens"])} for p in plano[1:]]
+    proximos = [{"data": p["data"], "n": sum(1 for it in p["itens"] if it["assunto"]["id"] in assuntos)}
+                for p in plano[1:]]
 
     com_sessao = {r["assunto_id"] for r in db.execute(
         "SELECT DISTINCT assunto_id FROM sessoes WHERE usuario_id = ?", (uid,))}
     nao_estudados = [a for a in assuntos.values() if a["id"] not in com_sessao]
 
-    metas = montar_metas(db, uid, dia, assuntos)
+    metas = [m for m in montar_metas(db, uid, dia, assuntos) if secao is None or m["secao_id"] in secao]
+    materias_fc = materias_da_secao(db, uid, secao)
 
     # Sessões de hoje em assuntos que não estavam na revisão (ex.: assunto novo)
     na_revisao = {item["assunto"]["id"] for item in revisao}
@@ -582,7 +625,7 @@ def montar_hoje(db, uid: int, dia: date) -> dict:
         "amanha": amanha,
         "metas": metas,
         "grupos": sel["grupos"],
-        "flashcards": _cartoes().resumo_hoje(db, uid, dia),
+        "flashcards": _cartoes().resumo_hoje(db, uid, dia, materias_fc),
         # vencidas fora da lista e ainda não feitas hoje
         "n_restantes": sum(1 for e in restantes if e.assunto_id not in feitas_hoje),
     }
@@ -701,14 +744,22 @@ def montar_vencimentos(db, uid: int, dia: date, n_dias: int = 7) -> dict:
 # Mapa de domínio
 # ---------------------------------------------------------------------------
 
-def montar_mapa(db, uid: int, dia: date) -> dict:
+def materias_da_secao(db, uid: int, secoes: set | None) -> set | None:
+    """Ids das matérias das seções (None = todas; 0 = matérias sem seção)."""
+    if secoes is None:
+        return None
+    return {r[0] for r in db.execute(
+        "SELECT id, COALESCE(secao_id, 0) FROM materias WHERE usuario_id = ?", (uid,)) if r[1] in secoes}
+
+
+def montar_mapa(db, uid: int, dia: date, secao: set | None = None) -> dict:
     """
     Mapa de domínio numa lista só: assuntos já estudados agrupados por matéria,
     cada um com seu status (agora / esperar / dominado). Os contadores do topo
     servem de filtro. Assuntos ainda não estudados ficam só na tela Hoje.
     """
     cfg = carregar_config(db, uid)
-    folhas = listar_folhas(db, uid)
+    folhas = list(_da_secao({a["id"]: a for a in listar_folhas(db, uid)}, secao).values())
     est = estados(db, uid, dia, cfg, ids={a["id"] for a in folhas})
     ordem_status = {"agora": 0, "esperar": 1, "dominado": 2}
     secoes: dict[str, list] = {}

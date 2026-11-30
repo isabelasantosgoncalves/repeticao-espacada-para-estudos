@@ -764,6 +764,77 @@ class TestApp(unittest.TestCase):
             self.assertEqual(sorted(ordem(hoje)), list(range(1, 13)))      # nenhum cartão some
             con.close()
 
+    def test_filtro_por_secao(self):
+        from datetime import timedelta
+        hoje = S.hoje()
+        self.criar_usuario("filtro@f.com")
+        self.post("/secoes/nova", {"nome": "SAT", "meta_tipo": "mes", "meta_mes": "2027-05"}, "/secoes/nova")
+        self.post("/secoes/nova", {"nome": "Inglês", "tem_tipo": "1", "usa_questoes": "1", "usa_flashcards": "1"}, "/secoes/nova")
+        self.post("/secoes/nova", {"nome": "Música"}, "/secoes/nova")
+        self.post("/materias/nova", {"nome": "Math", "secao_id": "1"}, "/materias")
+        self.post("/materias/nova", {"nome": "Grammar", "secao_id": "2"}, "/materias")
+        self.post("/materias/nova", {"nome": "Teoria", "secao_id": "3"}, "/materias")
+        for i, nome in enumerate(("Ratios", "Tenses", "Intervalos"), start=1):
+            self.post("/assuntos/novo", {"nome": nome, "materia_id": str(i)}, "/materias")
+            self.post("/sessoes/nova", {"assunto_id": str(i), "data": (hoje - timedelta(days=10)).isoformat(),
+                                        "acertos": "2", "total": "10"}, "/sessoes/nova")
+        self.post("/flashcards/baralhos/novo", {"nome": "Words", "materia_id": "2"}, "/materias")
+        self.post("/flashcards/baralhos/1/cartoes", {"frente": "give up", "verso": "desistir"}, "/flashcards")
+        principal = lambda html: html.split('<aside class="lateral">')[0]
+        hoje_html = lambda: self.c.get("/hoje").get_data(as_text=True)
+        # nada marcado: tudo aparece, sem a opção "Todas"
+        html = hoje_html()
+        self.assertIn('class="filtro-secoes"', html)
+        self.assertNotIn(">Todas<", html)
+        for nome in ("Ratios", "Tenses", "Intervalos"):
+            self.assertIn(nome, principal(html))
+        self.assertIn("--n-kpis: 4", html)                       # SAT tem prova
+        # marca Inglês: só Inglês, 3 colunas (sem prova); o clique volta para a tela sem o parâmetro
+        r = self.c.get("/hoje?alternar=2")
+        self.assertTrue(r.headers["Location"].endswith("/hoje"))
+        html = hoje_html()
+        self.assertNotIn("Ratios", principal(html))
+        self.assertIn("Tenses", principal(html))
+        self.assertIn("--n-kpis: 3", html)
+        self.assertIn('aria-pressed="true"', html)
+        # junta SAT: as duas, com a prova do SAT
+        self.c.get("/hoje?alternar=1")
+        html = hoje_html()
+        self.assertIn("Ratios", principal(html))
+        self.assertIn("Tenses", principal(html))
+        self.assertNotIn("Intervalos", principal(html))
+        self.assertIn("--n-kpis: 4", html)
+        # fica guardado na conta: sai, entra de novo e continua marcado
+        self.sair()
+        self.c.post("/entrar", data={"email": "filtro@f.com", "senha": "segredo1", "csrf_token": self.token("/entrar")})
+        self.assertNotIn("Intervalos", principal(hoje_html()))
+        # vale no Mapa e nos Flashcards; o clique em qualquer tela muda o mesmo filtro
+        mapa = self.c.get("/mapa").get_data(as_text=True)
+        self.assertIn("Ratios", mapa)
+        self.assertNotIn("Intervalos", mapa)
+        self.c.get("/flashcards?alternar=2")                      # tira Inglês: fica só SAT
+        fc = self.c.get("/flashcards").get_data(as_text=True)
+        self.assertNotIn("Words", fc)
+        self.assertIn("Tudo em dia", self.c.get("/flashcards/estudar").get_data(as_text=True))
+        self.assertNotIn("Tenses", self.c.get("/mapa").get_data(as_text=True))
+        # desmarca tudo: volta a mostrar tudo; seção que não existe é ignorada
+        self.c.get("/hoje?alternar=1")
+        self.c.get("/hoje?alternar=99")
+        html = hoje_html()
+        for nome in ("Ratios", "Tenses", "Intervalos"):
+            self.assertIn(nome, principal(html))
+        self.assertIn("Words", self.c.get("/flashcards").get_data(as_text=True))
+        # seção sem assuntos de questões: mostra os flashcards e um aviso
+        self.post("/secoes/nova", {"nome": "Vocab", "tem_tipo": "1", "usa_flashcards": "1"}, "/secoes/nova")
+        self.post("/materias/nova", {"nome": "Palavras", "secao_id": "4"}, "/materias")
+        self.post("/flashcards/baralhos/novo", {"nome": "Deck", "materia_id": "4"}, "/materias")
+        self.post("/flashcards/baralhos/2/cartoes", {"frente": "carry on", "verso": "continuar"}, "/flashcards")
+        self.c.get("/hoje?alternar=4")
+        html = hoje_html()
+        self.assertIn("Sem assuntos de questões", html)
+        self.assertIn("1 para estudar hoje", html)
+        self.assertNotIn("Comece pelas seções", html)
+
     def test_configuracao_por_secao(self):
         from datetime import timedelta
         hoje = S.hoje()

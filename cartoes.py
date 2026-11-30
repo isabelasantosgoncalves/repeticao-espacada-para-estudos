@@ -115,7 +115,8 @@ def _classificar(itens: list[dict], dia: date, novos_ja: int) -> dict[str, list[
     return {"revisar": revisar, "novos": novos, "aprendendo": aprendendo}
 
 
-def fila(db, uid: int, dia: date, baralho_id: int | None = None, materia_id: int | None = None) -> dict:
+def fila(db, uid: int, dia: date, baralho_id: int | None = None, materia_id: int | None = None,
+         materias: set | None = None) -> dict:
     """
     Estudo do dia, como no Anki: primeiro os que venceram, depois os novos (até
     o limite diário de novos, contando todos os baralhos) e, no fim, os que você
@@ -124,7 +125,8 @@ def fila(db, uid: int, dia: date, baralho_id: int | None = None, materia_id: int
     todos = cartoes_com_agenda(db, uid, dia)
     novos_ja = sum(1 for c in todos if c["inicio"] == dia)
     escopo = [c for c in todos if (not baralho_id or c["baralho_id"] == baralho_id)
-              and (not materia_id or c["materia_id"] == materia_id)]
+              and (not materia_id or c["materia_id"] == materia_id)
+              and (materias is None or c["materia_id"] in materias)]
     grupos = _classificar(escopo, dia, novos_ja)
     return {"cartoes": grupos["revisar"] + grupos["novos"] + grupos["aprendendo"],
             "n_revisar": len(grupos["revisar"]), "n_novos": len(grupos["novos"]),
@@ -157,13 +159,17 @@ def listar_baralhos(db, uid: int, dia: date) -> list[dict]:
     return materias
 
 
-def resumo_hoje(db, uid: int, dia: date) -> dict | None:
-    """Painel: quantos cartões estudar hoje, por matéria. None se não há baralhos."""
-    if not db.execute("""SELECT 1 FROM baralhos b JOIN materias m ON m.id = b.materia_id
+def resumo_hoje(db, uid: int, dia: date, materias: set | None = None) -> dict | None:
+    """
+    Painel: quantos cartões estudar hoje, por matéria. None se não há baralhos.
+    `materias`: só os dessas matérias (o filtro por seção da tela Hoje).
+    """
+    baralhos = [r[0] for r in db.execute("""SELECT b.materia_id FROM baralhos b JOIN materias m ON m.id = b.materia_id
                          LEFT JOIN secoes s ON s.id = m.secao_id
-                         WHERE b.usuario_id = ? AND COALESCE(s.usa_flashcards, 1) = 1 LIMIT 1""", (uid,)).fetchone():
+                         WHERE b.usuario_id = ? AND COALESCE(s.usa_flashcards, 1) = 1""", (uid,))]
+    if not any(materias is None or m in materias for m in baralhos):
         return None
-    f = fila(db, uid, dia)
+    f = fila(db, uid, dia, materias=materias)
     por_materia: dict[int, dict] = {}
     for c in f["cartoes"]:
         m = por_materia.setdefault(c["materia_id"], {"id": c["materia_id"], "nome": c["materia"], "n": 0})
