@@ -472,12 +472,24 @@
   }
   document.querySelectorAll('[data-frequencia]').forEach(ligarFrequencia);
 
+  // Nome do assunto em modo edição: cresce com o texto (quebra a linha) e Enter salva.
+  function crescer(t) { t.style.height = 'auto'; t.style.height = t.scrollHeight + 2 + 'px'; }
+  document.querySelectorAll('[data-nome-cresce]').forEach(function (t) {
+    if (!(window.CSS && CSS.supports('field-sizing', 'content'))) {
+      crescer(t);
+      t.addEventListener('input', function () { crescer(t); });
+    }
+    t.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Enter') { ev.preventDefault(); if (t.form.reportValidity()) t.form.requestSubmit(); }
+    });
+  });
+
   // Formulários de edição: o botão Salvar só aparece quando algo mudou.
   document.addEventListener('input', function (ev) {
     var form = ev.target.closest('[data-sujo], .ed-novo');
     if (!form) return;
     var mudou = Array.prototype.some.call(form.elements, function (el) {
-      if (el.type === 'text') return form.classList.contains('ed-novo') ? el.value.trim() !== '' : el.value !== el.defaultValue;
+      if (el.type === 'text' || el.tagName === 'TEXTAREA') return form.classList.contains('ed-novo') ? el.value.trim() !== '' : el.value !== el.defaultValue;
       if (el.tagName === 'SELECT') return !el.options[el.selectedIndex].defaultSelected;
       return false;
     });

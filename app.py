@@ -249,7 +249,7 @@ def e_grupo(aid: int) -> bool:
 
 
 def nome_valido(texto, campo: str, limite: int) -> str:
-    nome = (texto or "").strip()
+    nome = " ".join((texto or "").split())   # sem quebras de linha nem espaços repetidos
     if not nome:
         raise ValueError(f"Informe o nome {campo}.")
     return nome[:limite]

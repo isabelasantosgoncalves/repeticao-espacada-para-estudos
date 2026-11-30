@@ -25,7 +25,7 @@
 <div class="ed-linha">
   <form method="post" action="{{ url_for('editar_assunto', aid=a.id) }}" class="ed-form" data-sujo>
     {{ csrf() }}<input type="hidden" name="editando" value="1">
-    <input type="text" name="nome" value="{{ a.nome }}" required maxlength="160" aria-label="Nome de {{ a.nome }}">
+    <textarea name="nome" rows="1" required maxlength="160" aria-label="Nome de {{ a.nome }}" data-nome-cresce>{{ a.nome }}</textarea>
     {% if not sub and materias | length > 1 %}
     <select name="materia_id" aria-label="Mover {{ a.nome }} para outra matéria" title="Matéria">
       {% for m2 in materias %}<option value="{{ m2.id }}" {{ 'selected' if m2.id == m.id }}>{{ m2.nome }}</option>{% endfor %}

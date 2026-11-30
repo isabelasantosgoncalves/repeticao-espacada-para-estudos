@@ -434,10 +434,13 @@ select { max-width: 100%; text-overflow: ellipsis; }
 
 /* linhas de edição */
 .ed-rotulo { font-family: var(--mono); font-size: .7rem; text-transform: uppercase; letter-spacing: .08em; color: var(--texto-3); }
-.ed-linha { display: flex; align-items: center; gap: 6px; }
-.ed-form { display: flex; align-items: center; gap: 6px; flex: 1; margin: 0; min-width: 0; }
-.ed-form input[type=text] { flex: 1; min-width: 0; padding: 6px 9px; font-size: .9rem; }
-.ed-form select { width: auto; max-width: 120px; padding: 6px 8px; font-size: .82rem; }
+/* o nome ocupa a linha toda; matéria e "Salvar" ficam embaixo, sem apertar o nome */
+.ed-linha { display: flex; align-items: flex-start; gap: 6px; }
+.ed-form { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; flex: 1; margin: 0; min-width: 0; }
+.ed-form input[type=text], .ed-form textarea { flex: 1 1 100%; min-width: 0; padding: 6px 9px; font-size: .9rem; }
+/* o nome quebra a linha e o campo cresce para mostrar tudo */
+.ed-form textarea { resize: none; overflow: hidden; line-height: 1.35; min-height: 0; field-sizing: content; font-family: inherit; }
+.ed-form select { flex: 1 1 auto; width: auto; min-width: 0; max-width: 100%; padding: 6px 8px; font-size: .82rem; }
 .ed-linha > form:last-child { margin: 0; }
 .ed-salvar { font: inherit; font-size: .8rem; font-weight: 500; padding: 5px 10px; border-radius: 6px; border: 1px solid var(--acento); background: var(--acento); color: #fff; cursor: pointer; display: none; }
 .ed-form.sujo .ed-salvar, .ed-novo.sujo .ed-salvar { display: inline-block; }
