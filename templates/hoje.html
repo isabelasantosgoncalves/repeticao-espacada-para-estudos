@@ -179,6 +179,20 @@
     </div>
     {% endif %}
 
+    {% if adiantaveis %}{% set n = adiantaveis.n %}
+    <div class="mais-hoje mais-adiantar">
+      {% set varias = adiantaveis.materias | length > 1 %}
+      <p><b>{{ n }} revis{{ 'ões' if n > 1 else 'ão' }} atrasada{{ 's' if n > 1 }}</b> de <b>{{ adiantaveis.materias | join(', ') }}</b>,
+        que não {{ 'são' if varias else 'é' }} de hoje. {{ 'Elas esperam' if n > 1 else 'Ela espera' }} o próximo dia de estudo, mas dá para adiantar:</p>
+      <form method="post" action="{{ url_for('fazer_mais_hoje') }}" class="mais-botoes">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="de" value="outras">
+        {% for q in (2, 5) if q < n %}<button class="btn btn-sec" name="quantos" value="{{ q }}">+{{ q }}</button>{% endfor %}
+        <button class="btn btn-sec" name="quantos" value="todas">{{ 'Todas' if n > 1 else '+1' }}{% if n > 1 %} ({{ n }}){% endif %}</button>
+      </form>
+    </div>
+    {% endif %}
+
     <p class="rev-outra">Fez outro assunto? <a href="{{ url_for('nova_sessao') }}">Registrar outra prática</a></p>
 
     {% if extras %}

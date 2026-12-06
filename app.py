@@ -425,7 +425,8 @@ def registrar_rotas(app: Flask):
         """Atrasou: puxa para hoje mais revisões vencidas que ficaram fora do limite."""
         texto = request.form.get("quantos", "")
         quantos = None if texto == "todas" else (int(texto) if texto.isdigit() else 0)
-        n = S.puxar_revisoes(banco.get_db(), current_user.id, S.hoje(), quantos, secao_filtrada())
+        n = S.puxar_revisoes(banco.get_db(), current_user.id, S.hoje(), quantos, secao_filtrada(),
+                             fora_do_dia=request.form.get("de") == "outras")
         if n:
             flash(f"{n} revis{'ões' if n > 1 else 'ão'} a mais na lista de hoje.", "ok")
         return redirect(url_for("hoje") + "#revisao")

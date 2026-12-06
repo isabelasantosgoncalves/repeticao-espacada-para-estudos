@@ -476,11 +476,17 @@ def selecao_do_dia(db, uid: int, dia: date, cfg: dict, assuntos: dict) -> dict:
                                      if e.proxima_revisao <= dia and aid not in na_lista])
     extras = [e for e in fora if e.assunto_id in puxados]
     restantes = [e for e in fora if e.assunto_id not in puxados]
+    # Matérias que não são do dia: o que já venceu espera o dia delas, sem entrar
+    # na lista; mas a pessoa pode adiantar (também pelo "fazer mais hoje").
+    fora_do_dia = L.ordenar_por_prioridade([e for aid, e in est.items() if aid in assuntos and aid not in ativos
+                                            and e.proxima_revisao <= dia and aid not in na_lista])
+    extras += [e for e in fora_do_dia if e.assunto_id in puxados]
+    adiantaveis = [e for e in fora_do_dia if e.assunto_id not in puxados]
 
     return {"tipo": tipo, "proximo_fixo": proximo_fixo,
             "selecao": [e for e in selecao if e.assunto_id in assuntos] + extras,
             "pausadas": pausadas, "vez": vez_total, "grupos": grupos,
-            "puxados": {e.assunto_id for e in extras}, "restantes": restantes}
+            "puxados": {e.assunto_id for e in extras}, "restantes": restantes, "adiantaveis": adiantaveis}
 
 
 def secoes_do_hoje(db, uid: int) -> list[dict]:
@@ -522,17 +528,20 @@ def alternar_filtro(db, uid: int, sid: int, abas: list[dict]) -> None:
     db.commit()
 
 
-def puxar_revisoes(db, uid: int, dia: date, quantos: int | None, secao: set | None = None) -> int:
+def puxar_revisoes(db, uid: int, dia: date, quantos: int | None, secao: set | None = None,
+                   fora_do_dia: bool = False) -> int:
     """
     Coloca na lista do dia as próximas revisões vencidas que ficaram de fora
     (as de maior prioridade primeiro). `quantos` None = todas. Devolve quantas entraram.
-    Com `secao`, só as daquela seção (o filtro da tela Hoje).
+    Com `secao`, só as daquela seção (o filtro da tela Hoje). Com `fora_do_dia`,
+    adianta as atrasadas das matérias que não são estudadas hoje.
     """
     cfg = carregar_config(db, uid)
     assuntos = _da_secao({a["id"]: a for a in listar_folhas(db, uid)}, secao)
     feitos = {r[0] for r in db.execute(
         "SELECT DISTINCT assunto_id FROM sessoes WHERE usuario_id = ? AND data = ?", (uid, dia.isoformat()))}
-    restantes = [e for e in selecao_do_dia(db, uid, dia, cfg, assuntos)["restantes"] if e.assunto_id not in feitos]
+    sel = selecao_do_dia(db, uid, dia, cfg, assuntos)
+    restantes = [e for e in sel["adiantaveis" if fora_do_dia else "restantes"] if e.assunto_id not in feitos]
     escolhidos = restantes if quantos is None else restantes[:max(0, quantos)]
     for e in escolhidos:
         db.execute("INSERT OR IGNORE INTO estudo_do_dia (usuario_id, assunto_id, data) VALUES (?, ?, ?)",
@@ -628,7 +637,20 @@ def montar_hoje(db, uid: int, dia: date, secao: set | None = None) -> dict:
         "flashcards": _cartoes().resumo_hoje(db, uid, dia, materias_fc),
         # vencidas fora da lista e ainda não feitas hoje
         "n_restantes": sum(1 for e in restantes if e.assunto_id not in feitas_hoje),
+        # atrasadas de matérias que não são de hoje: esperam o dia delas, mas dá para adiantar
+        "adiantaveis": _resumo_adiantaveis([e for e in sel["adiantaveis"] if e.assunto_id not in feitas_hoje], assuntos),
     }
+
+
+def _resumo_adiantaveis(itens: list, assuntos: dict) -> dict | None:
+    """Quantas revisões atrasadas de matérias fora do dia, e de quais matérias."""
+    if not itens:
+        return None
+    materias: dict[str, int] = {}
+    for e in itens:
+        nome = assuntos[e.assunto_id]["materia"]
+        materias[nome] = materias.get(nome, 0) + 1
+    return {"n": len(itens), "materias": sorted(materias, key=chave_ordem)}
 
 
 def montar_metas(db, uid: int, dia: date, assuntos: dict | None = None, com_plano: bool = False) -> list[dict]:

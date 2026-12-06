@@ -835,6 +835,43 @@ class TestApp(unittest.TestCase):
         self.assertIn("1 para estudar hoje", html)
         self.assertNotIn("Comece pelas seções", html)
 
+    def test_adiantar_materia_fora_do_dia(self):
+        from datetime import timedelta
+        hoje = S.hoje()
+        self.criar_usuario("adi@a.com")
+        self.post("/secoes/nova", {"nome": "SAT"}, "/secoes/nova")
+        self.post("/materias/nova", {"nome": "Math", "secao_id": "1"}, "/materias")
+        self.post("/materias/nova", {"nome": "Reading", "secao_id": "1"}, "/materias")
+        nomes = ["Ratios", "Inferences", "Transitions", "Boundaries"]
+        for i, nome in enumerate(nomes, start=1):
+            self.post("/assuntos/novo", {"nome": nome, "materia_id": "1" if i == 1 else "2"}, "/materias")
+            self.post("/sessoes/nova", {"assunto_id": str(i), "data": (hoje - timedelta(days=12)).isoformat(),
+                                        "acertos": "3", "total": "10"}, "/sessoes/nova")
+        # Reading só amanhã: hoje fica fora, com 3 revisões atrasadas
+        amanha = str((hoje.weekday() + 1) % 7)
+        self.post("/materias/2/editar", {"nome": "Reading", "frequencia": "dias", "dias_estudo": amanha}, "/materias")
+        principal = lambda: self.c.get("/hoje").get_data(as_text=True).split('<aside class="lateral">')[0]
+        html = principal()
+        self.assertIn("Ratios", html)
+        self.assertNotIn("Inferences", html.split('class="mais-hoje')[0])
+        self.assertIn("<b>3 revisões atrasadas</b> de <b>Reading</b>", html)
+        self.assertIn("que não é de hoje", html)
+        # adianta 2: entram na lista de hoje, marcadas "a mais"; sobra 1 para adiantar
+        self.post("/hoje/mais", {"de": "outras", "quantos": "2"})
+        html = principal()
+        lista = html.split('class="mais-hoje')[0]
+        self.assertEqual(sum(n in lista for n in nomes[1:]), 2)
+        self.assertIn("a mais", lista)
+        self.assertIn("<b>1 revisão atrasada</b>", html)
+        # o "fazer mais" normal não mexe nas matérias fora do dia
+        self.post("/hoje/mais", {"quantos": "todas"})
+        self.assertIn("<b>1 revisão atrasada</b>", principal())
+        self.post("/hoje/mais", {"de": "outras", "quantos": "todas"})
+        html = principal()
+        self.assertNotIn("mais-adiantar", html)
+        for nome in nomes:
+            self.assertIn(nome, html)
+
     def test_configuracao_por_secao(self):
         from datetime import timedelta
         hoje = S.hoje()

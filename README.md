@@ -210,6 +210,9 @@ cartões só nos dias de estudo (numa seção só de flashcards, sempre). Nos ou
 num dia sem estudo daquela matéria, ela passa para o próximo dia de estudo **sem contar como atraso**,
 então o esquecimento e a prioridade não punem os dias de folga daquela matéria.
 
+Se uma matéria fora do dia tem revisões **já atrasadas**, o Hoje mostra a opção de adiantar ("+2", "+5" ou "Todas"):
+elas entram na lista de hoje marcadas "a mais", sem mudar os dias da matéria.
+
 ### 7. Ciclo de estudos
 
 Para quem não quer amarrar matéria a dia da semana (ex.: ENEM com muitas matérias). A pessoa monta
