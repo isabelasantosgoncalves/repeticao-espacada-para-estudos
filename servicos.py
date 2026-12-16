@@ -10,6 +10,7 @@ import os
 import unicodedata
 from collections import defaultdict
 from datetime import date, datetime, timedelta
+from math import ceil
 
 import logica as L
 
@@ -394,6 +395,7 @@ def estados(db, uid: int, dia: date, cfg: dict, antes_de: date | None = None,
         itens_ciclo[it["secao_id"]] += 1
     folgas = {sid: (L.folga_do_ciclo(itens_ciclo[sid], c.get("secoes_por_dia", 2)) if usa_ciclo(c) else 0)
               for sid, c in cfgs.items()}
+    rotas = ler_rotas(db, uid)
     res = {}
     for aid, sess in sessoes_por_assunto(db, uid, antes_de).items():
         if ids is not None and aid not in ids:
@@ -402,10 +404,15 @@ def estados(db, uid: int, dia: date, cfg: dict, antes_de: date | None = None,
         c = cfgs.get(sid, cfg)
         e = L.analisar_assunto(aid, sess, dia, questoes_fixas(c), fator=fator(c), tetos=tetos(c),
                                teto=c.get("teto_dias"), dias_estudo=dias.get(aid), folga=folgas.get(sid, 0),
-                               meta=metas.get(aid))
+                               meta=metas.get(aid), rota=rotas.get(aid))
         if e:
             res[aid] = e
     return res
+
+
+def ler_rotas(db, uid: int) -> dict[int, L.Rota]:
+    return {r["assunto_id"]: L.Rota(para_data(r["data"]), para_data(r["criado_em"]), r["atraso"], r["teto"])
+            for r in db.execute("SELECT * FROM rota WHERE usuario_id = ?", (uid,))}
 
 
 # ---------------------------------------------------------------------------
@@ -447,6 +454,13 @@ def selecao_do_dia(db, uid: int, dia: date, cfg: dict, assuntos: dict) -> dict:
     assuntos = {aid: dict(a, dias_materia=dias_efetivos(a["dias_materia"], a["dias_secao"],
                                                         cfgs.get(a["secao_id"], cfg)))
                 for aid, a in assuntos.items()}
+    # Recalcular rota: as revisões remarcadas para hoje (ou antes) entram na lista
+    # além do limite; as remarcadas para depois ficam de fora até o dia delas.
+    rota_dia = L.ordenar_por_prioridade([e for aid, e in est.items() if e.na_rota and e.proxima_revisao <= dia
+                                         and L.estuda_no_dia(dia, assuntos[aid]["dias_materia"])])
+    na_rota_hoje = {e.assunto_id for e in rota_dia}
+    est = {aid: e for aid, e in est.items()
+           if not e.na_rota or (aid not in na_rota_hoje and e.proxima_revisao <= dia)}
     selecao, grupos, vez_total = [], [], []
     pausadas: set = set()
     for sid in sorted({a["secao_id"] for a in assuntos.values()}, key=lambda x: (x is None, x or 0)):
@@ -462,6 +476,8 @@ def selecao_do_dia(db, uid: int, dia: date, cfg: dict, assuntos: dict) -> dict:
                        "proximo_fixo": L.proximo_dia_fixo(dia, c["dias_fixos"]), "vez": vez,
                        "ciclo_vazio": usa_ciclo(c) and not vez, "pausadas": sorted(p_grupo, key=chave_ordem)})
     selecao = L.ordenar_por_prioridade(selecao) if len(grupos) > 1 else selecao
+    if rota_dia:
+        selecao = L.ordenar_por_prioridade(selecao + rota_dia)
     tipos = {g["tipo"] for g in grupos}
     tipo = tipos.pop() if len(tipos) == 1 else ("misto" if tipos else None)
     proximo_fixo = min((g["proximo_fixo"] for g in grupos if g["proximo_fixo"]), default=None)
@@ -486,7 +502,8 @@ def selecao_do_dia(db, uid: int, dia: date, cfg: dict, assuntos: dict) -> dict:
     return {"tipo": tipo, "proximo_fixo": proximo_fixo,
             "selecao": [e for e in selecao if e.assunto_id in assuntos] + extras,
             "pausadas": pausadas, "vez": vez_total, "grupos": grupos,
-            "puxados": {e.assunto_id for e in extras}, "restantes": restantes, "adiantaveis": adiantaveis}
+            "puxados": {e.assunto_id for e in extras}, "restantes": restantes, "adiantaveis": adiantaveis,
+            "rota": na_rota_hoje}
 
 
 def secoes_do_hoje(db, uid: int) -> list[dict]:
@@ -590,7 +607,8 @@ def montar_hoje(db, uid: int, dia: date, secao: set | None = None) -> dict:
     for e in selecao:
         if e.assunto_id in assuntos:
             revisao.append({"assunto": assuntos[e.assunto_id], "estado": e,
-                            "feito": feitas_hoje.get(e.assunto_id), "extra": e.assunto_id in puxados})
+                            "feito": feitas_hoje.get(e.assunto_id), "extra": e.assunto_id in puxados,
+                            "rota": e.assunto_id in sel["rota"]})
 
     # ---- Painel: números do dia, próximos dias e progresso no conteúdo ----
     # Estado ATUAL (inclui as sessões de hoje) para atrasos, domínio e agenda.
@@ -639,6 +657,7 @@ def montar_hoje(db, uid: int, dia: date, secao: set | None = None) -> dict:
         "n_restantes": sum(1 for e in restantes if e.assunto_id not in feitas_hoje),
         # atrasadas de matérias que não são de hoje: esperam o dia delas, mas dá para adiantar
         "adiantaveis": _resumo_adiantaveis([e for e in sel["adiantaveis"] if e.assunto_id not in feitas_hoje], assuntos),
+        "rota": resumo_rota(db, uid, dia, atual),
     }
 
 
@@ -651,6 +670,80 @@ def _resumo_adiantaveis(itens: list, assuntos: dict) -> dict | None:
         nome = assuntos[e.assunto_id]["materia"]
         materias[nome] = materias.get(nome, 0) + 1
     return {"n": len(itens), "materias": sorted(materias, key=chave_ordem)}
+
+
+# ---------------------------------------------------------------------------
+# Recalcular rota
+# ---------------------------------------------------------------------------
+
+ROTA_MAX_POR_DIA = 50
+ROTA_DESTAQUE = 10      # a partir de quantas atrasadas o Hoje destaca o "Recalcular rota"
+
+
+def sugerir_por_dia(n: int) -> int:
+    """Carga sugerida: ficar em dia em mais ou menos uma semana, com no mínimo 3 por dia."""
+    return max(1, min(n, max(3, ceil(n / 7))))
+
+
+def montar_rota(db, uid: int, dia: date, por_dia: int | None, secao: set | None = None) -> dict:
+    """
+    Prévia do "Recalcular rota": as revisões atrasadas (das seções do filtro)
+    espalhadas a partir de hoje, `por_dia` por dia, as que mais precisam
+    primeiro, cada uma num dia de estudo da sua matéria. Cada uma leva o
+    intervalo máximo para depois da revisão (encolhe conforme o atraso).
+    """
+    cfg = carregar_config(db, uid)
+    cfgs = configs_por_secao(db, uid, cfg)
+    assuntos = _da_secao({a["id"]: a for a in listar_folhas(db, uid)}, secao)
+    atual = estados(db, uid, dia, cfg, ids=set(assuntos))
+    atrasados = [e for e in atual.values() if e.atraso > 0]
+    n = len(atrasados)
+    por_dia = max(1, min(ROTA_MAX_POR_DIA, por_dia or sugerir_por_dia(n)))
+    dias_de = {aid: dias_efetivos(a["dias_materia"], a["dias_secao"], cfgs.get(a["secao_id"], cfg))
+               for aid, a in assuntos.items()}
+    plano = L.distribuir_rota([(e, dias_de.get(e.assunto_id)) for e in atrasados], dia, por_dia)
+    por_data: dict[date, list] = defaultdict(list)
+    for e in L.ordenar_por_prioridade(atrasados):
+        if e.assunto_id in plano:
+            teto = L.intervalo_apos_atraso(e.intervalo, e.atraso_acumulado)
+            por_data[plano[e.assunto_id]].append({"assunto": assuntos[e.assunto_id], "estado": e, "teto": teto,
+                                                  "encurta": teto < e.intervalo})
+    dias = [{"data": d, "itens": por_data[d]} for d in sorted(por_data)]
+    return {"n": n, "por_dia": por_dia, "sugestao": sugerir_por_dia(n) if n else 0, "dias": dias,
+            "fim": dias[-1]["data"] if dias else None,
+            "encurtados": sum(1 for d in dias for it in d["itens"] if it["encurta"]),
+            "plano": plano, "max_por_dia": ROTA_MAX_POR_DIA}
+
+
+def aplicar_rota(db, uid: int, dia: date, por_dia: int | None, secao: set | None = None) -> int:
+    """Grava o plano da prévia. Devolve quantas revisões foram remarcadas."""
+    prev = montar_rota(db, uid, dia, por_dia, secao)
+    for d in prev["dias"]:
+        for it in d["itens"]:
+            e = it["estado"]
+            db.execute("INSERT OR REPLACE INTO rota (usuario_id, assunto_id, data, criado_em, atraso, teto) "
+                       "VALUES (?, ?, ?, ?, ?, ?)",
+                       (uid, e.assunto_id, d["data"].isoformat(), dia.isoformat(), e.atraso_acumulado, it["teto"]))
+    db.commit()
+    return sum(len(d["itens"]) for d in prev["dias"])
+
+
+def desfazer_rota(db, uid: int, dia: date) -> int:
+    """Desfaz o recálculo feito hoje: as revisões voltam às datas de antes."""
+    n = db.execute("DELETE FROM rota WHERE usuario_id = ? AND criado_em = ?", (uid, dia.isoformat())).rowcount
+    db.commit()
+    return n
+
+
+def resumo_rota(db, uid: int, dia: date, atual: dict) -> dict | None:
+    """Rota em andamento (no filtro da tela): quantas revisões faltam, até quando, e se dá para desfazer."""
+    pendentes = [e for e in atual.values() if e.na_rota]
+    if not pendentes:
+        return None
+    hoje_iso = dia.isoformat()
+    desfazer = db.execute("SELECT 1 FROM rota WHERE usuario_id = ? AND criado_em = ? LIMIT 1",
+                          (uid, hoje_iso)).fetchone() is not None
+    return {"n": len(pendentes), "fim": max(e.proxima_revisao for e in pendentes), "desfazer": desfazer}
 
 
 def montar_metas(db, uid: int, dia: date, assuntos: dict | None = None, com_plano: bool = False) -> list[dict]:
@@ -722,9 +815,15 @@ def planejar_revisoes(db, uid: int, dia: date, n_dias: int = 7, cfg: dict | None
                                      "feito": e.assunto_id in feitas_hoje} for e in sel_hoje]}]
     # Fila para os próximos dias: estado atual (já com as práticas de hoje),
     # sem o que entra hoje e ainda não foi feito.
+    # As remarcadas pelo "Recalcular rota" entram no dia delas, além do limite.
     fila = {aid: e for aid, e in atual.items()
-            if not (aid in {x.assunto_id for x in sel_hoje} and aid not in feitas_hoje)}
+            if not (aid in {x.assunto_id for x in sel_hoje} and aid not in feitas_hoje)
+            and not (e.na_rota and e.proxima_revisao > dia)}
     planejado = [[] for _ in range(n_dias)]
+    for e in atual.values():
+        i = (e.proxima_revisao - dia).days
+        if e.na_rota and 0 < i < n_dias:
+            planejado[i].append(e)
 
     for sid in {a["secao_id"] for a in assuntos.values()}:
         c = cfgs.get(sid, cfg)

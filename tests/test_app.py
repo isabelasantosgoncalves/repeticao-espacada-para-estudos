@@ -872,6 +872,50 @@ class TestApp(unittest.TestCase):
         for nome in nomes:
             self.assertIn(nome, html)
 
+    def test_recalcular_rota(self):
+        from datetime import timedelta
+        hoje = S.hoje()
+        self.criar_usuario("rota@r.com")
+        self.post("/secoes/nova", {"nome": "SAT"}, "/secoes/nova")
+        self.post("/materias/nova", {"nome": "Math", "secao_id": "1"}, "/materias")
+        nomes = [f"Tema {i:02d}" for i in range(1, 13)]
+        for i, nome in enumerate(nomes, start=1):
+            self.post("/assuntos/novo", {"nome": nome, "materia_id": "1"}, "/materias")
+            self.post("/sessoes/nova", {"assunto_id": str(i), "data": (hoje - timedelta(days=20 + i)).isoformat(),
+                                        "acertos": "6", "total": "10"}, "/sessoes/nova")
+        html = self.c.get("/hoje").get_data(as_text=True)
+        self.assertIn("rota-aviso", html)                    # 12 atrasados: destaque
+        self.assertIn("12 assuntos atrasados", html)
+        # prévia: 5 por dia -> 5, 5, 2
+        html = self.c.get("/rota?por_dia=5").get_data(as_text=True)
+        self.assertIn("12 revisões atrasadas", html)
+        self.assertEqual(html.count('class="rota-dia"'), 3)
+        self.assertIn("↺ depois: até", html)                          # os muito atrasados voltam com intervalo menor
+        self.post("/rota", {"por_dia": "5"}, "/rota")
+        html = self.c.get("/hoje").get_data(as_text=True)
+        principal = html.split('<aside class="lateral">')[0]
+        self.assertNotIn("rota-aviso", html)                 # saíram do atraso
+        self.assertIn("rota-andamento", html)
+        self.assertEqual(principal.count('title="Remarcada pelo Recalcular rota"'), 5)
+        self.assertIn("Tema 12", principal)                  # o mais atrasado vem primeiro
+        # o plano aparece nas próximas revisões e some ao desfazer
+        self.assertIn("Tema 01", self.c.get("/vencimentos").get_data(as_text=True))
+        self.post("/rota/desfazer", {})
+        html = self.c.get("/hoje").get_data(as_text=True)
+        self.assertIn("rota-aviso", html)
+        self.assertNotIn("rota-andamento", html)
+        # feita a revisão remarcada, o próximo intervalo encolhe pelo atraso
+        self.post("/rota", {"por_dia": "12"}, "/rota")
+        self.post("/sessoes/nova", {"assunto_id": "12", "data": hoje.isoformat(), "acertos": "10", "total": "10"},
+                  "/sessoes/nova")
+        import db as banco
+        with self.app.app_context():
+            con = banco.get_db()
+            e = S.estados(con, 1, hoje, S.carregar_config(con, 1))[12]
+            teto = con.execute("SELECT teto FROM rota WHERE assunto_id = 12").fetchone()[0]
+        self.assertFalse(e.na_rota)
+        self.assertLessEqual(e.intervalo, teto)
+
     def test_configuracao_por_secao(self):
         from datetime import timedelta
         hoje = S.hoje()

@@ -649,5 +649,47 @@ class TestRevisaoGrande(unittest.TestCase):
         self.assertEqual(len(L.selecionar_revisao_grande(est, HOJE, prox, "fracos")), 4)   # sem número: até 10
 
 
+class TestRota(unittest.TestCase):
+    def test_intervalo_encolhe_conforme_o_atraso(self):
+        self.assertEqual(L.intervalo_apos_atraso(30, 0), 30)
+        self.assertEqual(L.intervalo_apos_atraso(30, 3), 27)     # pouco atraso, perde pouco
+        self.assertEqual(L.intervalo_apos_atraso(7, 7), 3)       # atraso = intervalo: metade
+        self.assertEqual(L.intervalo_apos_atraso(7, 21), 2)      # 3x o intervalo: quase do começo
+        self.assertEqual(L.intervalo_apos_atraso(1, 50), 1)
+
+    def test_distribui_por_prioridade_capacidade_e_dias(self):
+        est = [estado(i, 0.5, prio) for i, prio in ((1, 1.0), (2, 3.0), (3, 2.0), (4, 0.5), (5, 2.5))]
+        dias = {1: None, 2: None, 3: None, 4: None, 5: [HOJE.weekday()]}   # 5 só às terças
+        plano = L.distribuir_rota([(e, dias[e.assunto_id]) for e in est], HOJE, 2)
+        self.assertEqual(plano[2], HOJE)                       # maior prioridade, hoje
+        self.assertEqual(plano[5], HOJE)                       # hoje é terça
+        self.assertEqual(plano[3], HOJE + timedelta(days=1))
+        self.assertEqual(plano[1], HOJE + timedelta(days=1))
+        self.assertEqual(plano[4], HOJE + timedelta(days=2))
+        # com capacidade 1, o assunto de terça espera a próxima terça se a vaga de hoje já foi
+        plano = L.distribuir_rota([(e, dias[e.assunto_id]) for e in est], HOJE, 1)
+        self.assertEqual(plano[2], HOJE)
+        self.assertEqual(plano[5], HOJE + timedelta(days=7))
+
+    def test_rota_remarca_e_encurta_depois(self):
+        sess = [(HOJE - timedelta(days=40), 9, 10), (HOJE - timedelta(days=30), 9, 10)]
+        normal = L.analisar_assunto(1, sess, HOJE)
+        self.assertGreater(normal.atraso, 0)
+        rota = L.Rota(data=HOJE + timedelta(days=3), criado=HOJE, atraso=normal.atraso,
+                      teto=L.intervalo_apos_atraso(normal.intervalo, normal.atraso))
+        e = L.analisar_assunto(1, sess, HOJE, rota=rota)
+        self.assertTrue(e.na_rota)
+        self.assertEqual(e.atraso, 0)                          # não conta mais como atrasado
+        self.assertEqual(e.proxima_revisao, HOJE + timedelta(days=3))
+        self.assertEqual(e.atraso_acumulado, normal.atraso)    # mas o esquecimento continua
+        self.assertEqual(e.dominio_efetivo, normal.dominio_efetivo)
+        # feita a revisão, o próximo intervalo respeita o teto; depois da seguinte, volta ao normal
+        sess2 = sess + [(HOJE + timedelta(days=3), 10, 10)]
+        e2 = L.analisar_assunto(1, sess2, HOJE + timedelta(days=3), rota=rota)
+        self.assertFalse(e2.na_rota)
+        self.assertLessEqual(e2.intervalo, rota.teto)
+        self.assertGreater(L.analisar_assunto(1, sess2, HOJE + timedelta(days=3)).intervalo, rota.teto)
+
+
 if __name__ == "__main__":
     unittest.main()

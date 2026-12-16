@@ -138,6 +138,18 @@ CREATE TABLE IF NOT EXISTS respostas_cartao (
     lado        INTEGER NOT NULL DEFAULT 0  -- 0 = frente -> verso; 1 = verso -> frente (cartão invertido)
 );
 
+-- "Recalcular rota": revisões atrasadas remarcadas num plano novo. Vale até a
+-- primeira prática do assunto depois do recálculo (ver logica.Rota).
+CREATE TABLE IF NOT EXISTS rota (
+    usuario_id  INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+    assunto_id  INTEGER NOT NULL REFERENCES assuntos(id) ON DELETE CASCADE,
+    data        TEXT    NOT NULL,   -- nova data da revisão
+    criado_em   TEXT    NOT NULL,   -- dia do recálculo
+    atraso      INTEGER NOT NULL,   -- dias de atraso no recálculo
+    teto        INTEGER NOT NULL,   -- intervalo máximo depois dessa revisão
+    PRIMARY KEY (usuario_id, assunto_id)
+);
+
 CREATE INDEX IF NOT EXISTS ix_baralhos_usuario ON baralhos(usuario_id, materia_id);
 CREATE INDEX IF NOT EXISTS ix_cartoes_baralho ON cartoes(usuario_id, baralho_id);
 CREATE INDEX IF NOT EXISTS ix_respostas_cartao ON respostas_cartao(usuario_id, cartao_id);

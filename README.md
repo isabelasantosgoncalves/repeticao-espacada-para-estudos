@@ -18,6 +18,7 @@ Roda localmente (um clique no `iniciar.bat`) ou online no PythonAnywhere.
 - **Criar uma seção** (o cadastro vai direto para a primeira): nome, questões e/ou flashcards, dias de estudo, se os flashcards são revisados todo dia, prova, ritmo de estudo, fase de aprendizado, máximo de dias sem revisão, como as matérias se distribuem (todas juntas ou ciclo), modo de revisão, dia fixo, limite por matéria e questões por assunto. A caixinha **"Guardar estas respostas como padrão"** faz as próximas seções já virem preenchidas; aí é só mudar o que for diferente.
 - **Hoje (painel)**: números do dia (revisões feitas, atrasados, domínio médio e a contagem para cada prova), a lista de revisões com registro direto na linha (acertos + Enter), uma prévia de **amanhã**, as **próximas revisões** (a lista planejada de cada dia, com o limite por matéria) e o progresso nos assuntos ainda não começados.
 - **Filtro por seção** (Hoje, Mapa e Flashcards): cada seção é um botão que liga e desliga, e dá para marcar várias (ex.: só SAT, ou SAT + Inglês). Nenhuma marcada mostra tudo. A escolha fica guardada na conta e vale nas três telas, então continua igual ao fechar o app e abrir no outro dia. No Hoje, os números do topo têm 3 colunas, mais uma para cada prova das seções mostradas.
+- **Recalcular rota**: ficou um tempo sem estudar e acumulou atraso? O Revisa espalha as revisões atrasadas pelos próximos dias, as que mais precisam primeiro, no número por dia que você escolher, com prévia antes de confirmar e opção de desfazer (ver o algoritmo, seção 6).
 - **Registrar prática**: formulário rápido (matéria → assunto, data, acertos, total, observação).
 - **Mapa de domínio**: uma lista só, por matéria, com barra colorida (vermelho < 50%, amarelo 50–84%, verde ≥ 85%) e o status de cada assunto. Os contadores do topo (*Revisar agora*, *Pode esperar*, *Dominado*) servem de filtro.
 - **Histórico do assunto**: lista de práticas (editar/excluir) e gráfico de linha da % de acerto (Chart.js).
@@ -212,6 +213,18 @@ então o esquecimento e a prioridade não punem os dias de folga daquela matéri
 
 Se uma matéria fora do dia tem revisões **já atrasadas**, o Hoje mostra a opção de adiantar ("+2", "+5" ou "Todas"):
 elas entram na lista de hoje marcadas "a mais", sem mudar os dias da matéria.
+
+**Recalcular rota.** Para quem ficou um tempo sem estudar e acumulou muita revisão atrasada. O botão aparece no Hoje
+sempre que há atraso (em destaque a partir de 10 atrasados) e em Configurações. A pessoa diz quantas revisões
+atrasadas aguenta por dia (a sugestão é ficar em dia em cerca de uma semana), vê a prévia dia a dia e confirma:
+
+- as mais atrasadas e mais fracas (maior prioridade) vêm primeiro, cada uma num dia de estudo da sua matéria;
+- as remarcadas entram na lista do dia marcadas "rota", **além** do limite normal, e deixam de contar como atrasadas
+  (mas o esquecimento e a prioridade continuam contando o atraso que havia);
+- depois da revisão remarcada, o próximo intervalo fica limitado a `intervalo² / (intervalo + atraso)`: pouco atraso
+  perde pouco (30 dias com 3 de atraso → 27), atraso igual ao intervalo corta pela metade (7 com 7 → 3), três vezes
+  o intervalo volta quase ao começo (7 com 21 → 2). Na revisão seguinte, tudo volta ao normal;
+- vale só para as seções marcadas no filtro, e dá para desfazer no mesmo dia.
 
 ### 7. Ciclo de estudos
 

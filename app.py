@@ -157,7 +157,7 @@ def registrar_filtros(app):
     app.jinja_env.filters.update(br=br, relativo=relativo, pct=pct, cor=cor_dominio, meta_txt=S.meta_txt)
     # Sugestão de teto para cada combinação ritmo × fase (usada no onboarding/Configurações)
     sugestoes = {r: {f: L.sugerir_teto(r, f) for f in L.FASES_APRENDIZADO} for r in L.RITMOS}
-    app.jinja_env.globals.update(csrf_token=csrf_token, NOMES_DIAS=S.NOMES_DIAS,
+    app.jinja_env.globals.update(csrf_token=csrf_token, NOMES_DIAS=S.NOMES_DIAS, ROTA_DESTAQUE=S.ROTA_DESTAQUE,
                                  SUGESTOES_TETO=sugestoes, TETO_MIN=L.TETO_MIN, TETO_MAX=L.TETO_MAX,
                                  FATORES_RITMO=L.RITMOS, QUESTOES_SIMULADO=L.QUESTOES_SIMULADO,
                                  NOMES_GRANDE={"adiantar": "zerar e adiantar", "zerar": "só o atraso",
@@ -430,6 +430,30 @@ def registrar_rotas(app: Flask):
         if n:
             flash(f"{n} revis{'ões' if n > 1 else 'ão'} a mais na lista de hoje.", "ok")
         return redirect(url_for("hoje") + "#revisao")
+
+    @app.route("/rota", methods=["GET", "POST"])
+    @login_required
+    def recalcular_rota():
+        """Muito atraso acumulado: prévia de um plano novo para as atrasadas e confirmação."""
+        db = banco.get_db()
+        abas = S.secoes_do_hoje(db, current_user.id)
+        secao = secao_filtrada(abas)
+        if request.method == "POST":
+            texto = request.form.get("por_dia", "")
+            n = S.aplicar_rota(db, current_user.id, S.hoje(), int(texto) if texto.isdigit() else None, secao)
+            if n:
+                flash(f"Rota recalculada: {n} revis{'ões' if n > 1 else 'ão'} num plano novo.", "ok")
+            return redirect(url_for("hoje"))
+        dados = S.montar_rota(db, current_user.id, S.hoje(), request.args.get("por_dia", type=int), secao)
+        nomes = [a["nome"] for a in abas if secao is not None and a["id"] in secao]
+        return render_template("rota.html", secoes_filtro=nomes, **dados)
+
+    @app.route("/rota/desfazer", methods=["POST"])
+    @login_required
+    def desfazer_rota():
+        if S.desfazer_rota(banco.get_db(), current_user.id, S.hoje()):
+            flash("Recálculo desfeito: as revisões voltaram às datas de antes.", "ok")
+        return redirect(url_for("hoje"))
 
     @app.route("/hoje/registrar", methods=["POST"])
     @login_required

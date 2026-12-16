@@ -67,6 +67,7 @@
     <span>Atrasados</span>
     <b class="{{ 'txt-vermelho' if atrasados }}">{{ atrasados }}</b>
     <small>{{ 'assuntos passaram da data' if atrasados else 'tudo em dia' }}</small>
+    {% if atrasados %}<a class="kpi-plano" href="{{ url_for('recalcular_rota') }}">Recalcular rota →</a>{% endif %}
   </div>
   <div class="kpi">
     <span>Domínio médio</span>
@@ -134,12 +135,32 @@
       </div>
     </div>
 
+    {% if atrasados >= ROTA_DESTAQUE %}
+    <div class="rota-aviso">
+      <p><b>{{ atrasados }} assuntos atrasados.</b> Ficou um tempo sem estudar? Recalcule a rota: o Revisa
+        espalha as atrasadas pelos próximos dias, as que mais precisam primeiro, no ritmo que você aguentar.</p>
+      <a class="btn btn-p" href="{{ url_for('recalcular_rota') }}">Recalcular rota</a>
+    </div>
+    {% endif %}
+    {% if rota %}
+    <div class="rota-andamento">
+      <p>Rota recalculada: falta{{ 'm' if rota.n > 1 }} <b>{{ rota.n }} revis{{ 'ões' if rota.n > 1 else 'ão' }}</b> do plano,
+        até {{ 'hoje' if rota.fim == hoje_data else rota.fim.strftime('%d/%m') }}. Depois, volta ao ritmo normal.</p>
+      {% if rota.desfazer %}
+      <form method="post" action="{{ url_for('desfazer_rota') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="btn btn-sec">Desfazer</button>
+      </form>
+      {% endif %}
+    </div>
+    {% endif %}
+
     {% if revisao %}
     <ul class="rev">
       {% for item in revisao %}{% set e = item.estado %}{% set a = item.assunto %}
       <li class="rev-item {{ 'feito' if item.feito }}">
         <div class="rev-info">
-          <a class="rev-nome" href="{{ url_for('historico', aid=a.id) }}">{{ a.nome }}</a>{% if item.extra %} <span class="tag tag-leve" title="Puxada para hoje">a mais</span>{% endif %}
+          <span><a class="rev-nome" href="{{ url_for('historico', aid=a.id) }}">{{ a.nome }}</a>{% if item.rota %} <span class="tag tag-leve" title="Remarcada pelo Recalcular rota">rota</span>{% elif item.extra %} <span class="tag tag-leve" title="Puxada para hoje">a mais</span>{% endif %}</span>
           <small>{{ a.materia }}{% if a.pai %} · {{ a.pai }}{% endif %}
             {% if e.atraso %} · <span class="txt-vermelho">{{ e.atraso }} dia{{ 's' if e.atraso > 1 }} de atraso</span>{% endif %}</small>
           <span class="barra"><i class="{{ e.dominio_efetivo | cor }}" style="width: {{ (e.dominio_efetivo * 100) | round }}%"></i></span>

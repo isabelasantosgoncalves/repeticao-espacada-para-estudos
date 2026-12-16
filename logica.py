@@ -309,6 +309,8 @@ class EstadoAssunto:
     prioridade: float
     questoes: int
     fase_total: int = len(TETOS_APRENDIZADO)   # quantas sessões dura a fase de aprendizado
+    na_rota: bool = False      # revisão remarcada pelo "Recalcular rota", ainda não feita
+    atraso_acumulado: int = 0  # atraso contando o que havia antes de recalcular a rota
 
     @property
     def vencido(self) -> bool:
@@ -345,10 +347,12 @@ def analisar_assunto(
     dias_estudo: list[int] | None = None,
     folga: int = 0,
     meta: date | None = None,
+    rota: Rota | None = None,
 ) -> EstadoAssunto | None:
     """
     Calcula o estado de um assunto a partir das suas sessões.
     Devolve None se o assunto ainda não tem sessões (é um assunto novo).
+    `rota`: revisão remarcada pelo "Recalcular rota" (ver Rota).
     """
     if not sessoes:
         return None
@@ -359,6 +363,10 @@ def analisar_assunto(
     dom = dominio(pcts, totais)
     intervalo, sequencia = calcular_intervalo(pcts, totais, questoes_fixas, tetos=tetos, fator=fator, teto=teto)
     ultima_data = sessoes[-1][0]
+    depois_da_rota = sum(1 for s in sessoes if s[0] >= rota.criado) if rota else 0
+    if rota and depois_da_rota == 1:
+        # primeira prática depois de recalcular: o intervalo encolhe conforme o atraso que havia
+        intervalo = min(intervalo, rota.teto)
     # Data da meta (prova): o intervalo nunca passa dela (ver limite_pela_meta).
     limite = limite_pela_meta(ultima_data, meta)
     if limite:
@@ -368,7 +376,15 @@ def analisar_assunto(
     # `folga`: no ciclo de estudos, a seção pode demorar alguns dias para chegar
     # na vez; esses dias de espera não contam como atraso.
     atraso = max(0, dias_de_atraso(proxima, hoje) - folga)
-    dom_ef = dominio_efetivo(dom, atraso)
+    acumulado = atraso
+    na_rota = bool(rota) and depois_da_rota == 0
+    if na_rota:
+        # remarcada: só conta como atrasada se passar da nova data, mas o
+        # esquecimento e a prioridade continuam contando o atraso de antes
+        proxima = rota.data
+        atraso = dias_de_atraso(proxima, hoje)
+        acumulado = rota.atraso + atraso
+    dom_ef = dominio_efetivo(dom, acumulado)
 
     return EstadoAssunto(
         assunto_id=assunto_id,
@@ -381,10 +397,65 @@ def analisar_assunto(
         proxima_revisao=proxima,
         atraso=atraso,
         dominio_efetivo=dom_ef,
-        prioridade=prioridade(dom_ef, atraso),
+        prioridade=prioridade(dom_ef, acumulado),
         questoes=questoes_sugeridas(dom, questoes_fixas),
         fase_total=len(tetos),
+        na_rota=na_rota,
+        atraso_acumulado=acumulado,
     )
+
+
+# ---------------------------------------------------------------------------
+# Recalcular rota (muito atraso acumulado)
+# ---------------------------------------------------------------------------
+
+@dataclass
+class Rota:
+    """Revisão remarcada: nova data, dia do recálculo, atraso que havia e o
+    intervalo máximo depois dessa revisão."""
+    data: date
+    criado: date
+    atraso: int
+    teto: int
+
+
+def intervalo_apos_atraso(intervalo: int, atraso: int) -> int:
+    """
+    Intervalo máximo depois da revisão de um assunto que atrasou, proporcional
+    ao atraso: intervalo² / (intervalo + atraso). Pouco atraso perde pouco
+    (30 dias com 3 de atraso -> 27); atraso igual ao intervalo corta pela
+    metade (7 com 7 -> 3); três vezes o intervalo volta quase ao começo (7 com 21 -> 2).
+    """
+    intervalo = max(1, intervalo)
+    if atraso <= 0:
+        return intervalo
+    return max(1, arredondar(intervalo * intervalo / (intervalo + atraso)))
+
+
+def distribuir_rota(itens: list[tuple[EstadoAssunto, list[int] | None]], hoje: date,
+                    por_dia: int, max_dias: int = 366) -> dict[int, date]:
+    """
+    Plano novo para as revisões atrasadas: os de maior prioridade (mais
+    atrasados e mais fracos) primeiro, até `por_dia` por dia, a partir de hoje,
+    cada assunto só num dia de estudo da sua matéria. Devolve {assunto: data}.
+    """
+    por_dia = max(1, por_dia)
+    fila = sorted(itens, key=lambda it: (-it[0].prioridade, it[0].dominio_efetivo, it[0].assunto_id))
+    plano: dict[int, date] = {}
+    for i in range(max_dias):
+        if not fila:
+            break
+        d = hoje + timedelta(days=i)
+        vagas = por_dia
+        resto = []
+        for e, dias in fila:
+            if vagas and estuda_no_dia(d, dias):
+                plano[e.assunto_id] = d
+                vagas -= 1
+            else:
+                resto.append((e, dias))
+        fila = resto
+    return plano
 
 
 # ---------------------------------------------------------------------------

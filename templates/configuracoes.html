@@ -34,6 +34,13 @@
 </section>
 
 <section class="painel">
+  <h2>Ficou um tempo sem estudar?</h2>
+  <p class="sub">Com muita revisão atrasada, recalcule a rota: o Revisa espalha as atrasadas pelos próximos dias,
+    no ritmo que você aguentar, e depois volta ao normal.</p>
+  <a class="btn btn-sec" href="{{ url_for('recalcular_rota') }}">Recalcular rota</a>
+</section>
+
+<section class="painel">
   <h2>Seus dados</h2>
   <p class="sub">Backup em JSON com seções, matérias, assuntos, práticas, flashcards e configurações.</p>
   <a class="btn btn-sec" href="{{ url_for('exportar') }}">Exportar meus dados</a>

@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block titulo %}Recalcular rota{% endblock %}
+{% block main_class %}conteudo medio{% endblock %}
+
+{% block conteudo %}
+<div class="cab-pagina">
+  <div>
+    <p class="selo"><a href="{{ url_for('hoje') }}">Hoje</a></p>
+    <h1>Recalcular rota</h1>
+  </div>
+</div>
+
+{% if not n %}
+<section class="painel">
+  <p class="nada">Nenhuma revisão atrasada{% if secoes_filtro %} em {{ secoes_filtro | join(', ') }}{% endif %}. Está tudo em dia.</p>
+  <a class="btn btn-sec" href="{{ url_for('hoje') }}">Voltar para o Hoje</a>
+</section>
+{% else %}
+<section class="painel rota-intro">
+  <p>Você tem <b>{{ n }} revis{{ 'ões' if n > 1 else 'ão' }} atrasada{{ 's' if n > 1 }}</b>{% if secoes_filtro %} em <b>{{ secoes_filtro | join(', ') }}</b>{% endif %}.
+    Em vez de cair tudo de uma vez, o Revisa monta um plano novo:</p>
+  <ul class="rota-regras">
+    <li>as mais atrasadas e mais fracas vêm primeiro;</li>
+    <li>cada uma cai num dia de estudo da sua matéria;</li>
+    <li>quem ficou muito tempo parado volta com um intervalo menor depois da revisão, porque provavelmente esqueceu um pouco;</li>
+    <li>quando o plano termina, tudo volta ao ritmo normal.</li>
+  </ul>
+
+  <form method="get" action="{{ url_for('recalcular_rota') }}" class="rota-capacidade">
+    <label for="rota-por-dia">Quantas revisões atrasadas por dia você aguenta?</label>
+    <div class="rota-campo">
+      <input id="rota-por-dia" type="number" name="por_dia" min="1" max="{{ max_por_dia }}" value="{{ por_dia }}" inputmode="numeric" required>
+      <button class="btn btn-sec">Ver prévia</button>
+    </div>
+    <small class="mini">Sugestão: {{ sugestao }} por dia, para ficar em dia em mais ou menos uma semana. Elas entram além das revisões normais.</small>
+  </form>
+</section>
+
+<section class="bloco rota-previa">
+  <h2>Prévia</h2>
+  <p class="rota-resumo">
+    {% for d in dias %}<span><b>{{ NOMES_DIAS[d.data.weekday()][:3] | lower }} {{ d.data.strftime('%d/%m') }}</b> {{ d.itens | length }}</span>{% if not loop.last %} · {% endif %}{% endfor %}
+    → em dia {{ 'hoje' if fim == hoje_data else ('amanhã, ' ~ fim.strftime('%d/%m') if (fim - hoje_data).days == 1 else ('na ' if fim.weekday() < 5 else 'no ') ~ NOMES_DIAS[fim.weekday()] | lower ~ ', ' ~ fim.strftime('%d/%m')) }}
+  </p>
+  {% if encurtados %}<p class="mini">{{ encurtados }} revis{{ 'ões voltam' if encurtados > 1 else 'ão volta' }} com intervalo menor depois de feita{{ 's' if encurtados > 1 }} (marcada{{ 's' if encurtados > 1 }} com ↺).</p>{% endif %}
+
+  {% for d in dias %}
+  <details class="rota-dia" {{ 'open' if loop.first }}>
+    <summary>{{ 'Hoje' if d.data == hoje_data else NOMES_DIAS[d.data.weekday()] }} <small class="vc-data">{{ d.data | br }}</small>
+      <span class="cont">{{ d.itens | length }}</span></summary>
+    <ul class="vc-lista rota-lista">
+      {% for it in d.itens %}{% set e = it.estado %}{% set a = it.assunto %}
+      <li>
+        <i class="ponto {{ e.dominio_efetivo | cor }}"></i>
+        <a href="{{ url_for('historico', aid=a.id) }}">{{ a.nome }}</a>
+        <small>{{ a.materia }} · {{ e.atraso_acumulado }} dia{{ 's' if e.atraso_acumulado > 1 }} de atraso</small>
+        <span>{% if it.encurta %}<span class="tag tag-leve" title="Depois desta revisão, volta em até {{ it.teto }} dia{{ 's' if it.teto > 1 }} (era {{ e.intervalo }})">↺ depois: até {{ it.teto }} dia{{ 's' if it.teto > 1 }}</span>{% endif %}</span>
+        <span class="vc-dom">{{ e.dominio_efetivo | pct }}</span>
+      </li>
+      {% endfor %}
+    </ul>
+  </details>
+  {% endfor %}
+
+  <form method="post" action="{{ url_for('recalcular_rota') }}" class="rota-confirmar">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="por_dia" value="{{ por_dia }}">
+    <button class="btn btn-p">Confirmar rota nova</button>
+    <a href="{{ url_for('hoje') }}">Cancelar</a>
+    <small class="mini">Dá para desfazer hoje, no Hoje.</small>
+  </form>
+</section>
+{% endif %}
+{% endblock %}
